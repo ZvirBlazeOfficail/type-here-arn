@@ -1,0 +1,143 @@
+local MPS = {}
+
+MPS.version = "1.0.0"
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local LocalPlayer = Players.LocalPlayer
+
+local function typeofSafe(value)
+	if typeof then
+		local ok, result = pcall(typeof, value)
+		if ok then
+			return result
+		end
+	end
+	return type(value)
+end
+
+function MPS.tokenize(text)
+	if type(text) ~= "string" or text == "" then
+		return ""
+	end
+	local lower = string.lower(text)
+	local latin, count = {}, 0
+	for i = 1, #lower do
+		local char = string.sub(lower, i, i)
+		local code = string.byte(char)
+		if code and ((code >= 97 and code <= 122) or (code >= 48 and code <= 57)) then
+			count += 1
+			latin[count] = char
+		end
+	end
+	return table.concat(latin, "", 1, count)
+end
+
+function MPS.path(instance)
+	if not instance then
+		return ""
+	end
+	local parts, guard = {}, 0
+	local cursor = instance
+	while cursor and cursor ~= game and guard < 64 do
+		guard += 1
+		local name = cursor.Name
+		table.insert(parts, 1, name)
+		cursor = cursor.Parent
+	end
+	if #parts == 0 then
+		return ""
+	end
+	return table.concat(parts, ".")
+end
+
+function MPS.findRemote(name)
+	if type(name) ~= "string" or name == "" then
+		return nil
+	end
+	local needle = string.lower(name)
+	local stack = { ReplicatedStorage, game:GetService("ReplicatedFirst") }
+	local visited = 0
+	while #stack > 0 do
+		local current = table.remove(stack)
+		if current then
+			visited += 1
+			if visited > 40000 then
+				break
+			end
+			local ok, children = pcall(function()
+				return current:GetChildren()
+			end)
+			if ok then
+				for _, child in ipairs(children) do
+					local className = child.ClassName
+					if className == "RemoteEvent" or className == "RemoteFunction" or className == "UnreliableRemoteEvent" then
+						if string.lower(child.Name) == needle or string.find(string.lower(MPS.path(child)), needle, 1, true) then
+							return child, MPS.path(child)
+						end
+					end
+					table.insert(stack, child)
+				end
+			end
+		end
+	end
+	return nil
+end
+
+function MPS.listRemotes()
+	local result = {}
+	local stack = { ReplicatedStorage, game:GetService("ReplicatedFirst") }
+	local visited = 0
+	while #stack > 0 do
+		local current = table.remove(stack)
+		if current then
+			visited += 1
+			if visited > 40000 then
+				break
+			end
+			local ok, children = pcall(function()
+				return current:GetChildren()
+			end)
+			if ok then
+				for _, child in ipairs(children) do
+					local className = child.ClassName
+					if className == "RemoteEvent" or className == "RemoteFunction" or className == "UnreliableRemoteEvent" then
+						result[#result + 1] = child
+					end
+					table.insert(stack, child)
+				end
+			end
+		end
+	end
+	return result
+end
+
+function MPS.getMouse()
+	if not LocalPlayer then
+		return nil
+	end
+	local ok, mouse = pcall(function()
+		return LocalPlayer:GetMouse()
+	end)
+	if ok then
+		return mouse
+	end
+	return nil
+end
+
+function MPS.mousePosition()
+	local mouse = MPS.getMouse()
+	if not mouse then
+		return nil
+	end
+	local ok, position = pcall(function()
+		return mouse.Hit.Position
+	end)
+	if ok then
+		return position
+	end
+	return nil
+end
+
+return MPS
