@@ -140,4 +140,60 @@ function MPS.mousePosition()
 	return nil
 end
 
+function MPS.readFile(name)
+	if type(name) ~= "string" then
+		return nil
+	end
+	local ok, content = pcall(function()
+		return readfile(name)
+	end)
+	if ok then
+		return content
+	end
+	return nil
+end
+
+function MPS.writeFile(name, content)
+	if type(name) ~= "string" or type(content) ~= "string" then
+		return false
+	end
+	local ok = pcall(function()
+		writefile(name, content)
+	end)
+	return ok
+end
+
+function MPS.copy(text)
+	if type(text) ~= "string" then
+		return false
+	end
+	local ok = pcall(function()
+		setclipboard(text)
+	end)
+	return ok
+end
+
+function MPS.jsonEncode(value)
+	local ok, encoded = pcall(function()
+		return game:GetService("HttpService"):JSONEncode(value)
+	end)
+	if ok then
+		return encoded
+	end
+	return nil
+end
+
+function MPS.jsonDecode(text)
+	if type(text) ~= "string" or text == "" then
+		return nil
+	end
+	local ok, decoded = pcall(function()
+		return game:GetService("HttpService"):JSONDecode(text)
+	end)
+	if ok then
+		return decoded
+	end
+	return nil
+end
+
 return MPS
