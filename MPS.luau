@@ -7,6 +7,50 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LocalPlayer = Players.LocalPlayer
 
+function MPS.stat(tool, name)
+	if not tool or type(name) ~= "string" then
+		return nil
+	end
+	local child
+	local ok, found = pcall(function()
+		return tool:FindFirstChild(name)
+	end)
+	if ok then
+		child = found
+	end
+	if not child then
+		return nil
+	end
+	local valueOk, value = pcall(function()
+		return child.Value
+	end)
+	if valueOk then
+		return value, child
+	end
+	return nil, child
+end
+
+function MPS.armed(profile)
+	if not profile then
+		return false
+	end
+	if profile.ammo ~= nil and profile.ammo <= 0 then
+		return false
+	end
+	return true
+end
+
+function MPS.holdTime(profile)
+	if not profile or not profile.cooldown then
+		return nil
+	end
+	local value = profile.cooldown
+	if type(value) == "number" and value > 0 then
+		return value
+	end
+	return nil
+end
+
 local function typeofSafe(value)
 	if typeof then
 		local ok, result = pcall(typeof, value)
