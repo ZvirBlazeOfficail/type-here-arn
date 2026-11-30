@@ -16,6 +16,112 @@ local IGNORE = {
 	["Animate"] = true, ["Health"] = true, ["Info"] = true, ["DataFolder"] = true,
 }
 
+local NAME_PATTERN = "^%[(.+)%]$"
+
+function MPS.stripBrackets(name)
+	if type(name) ~= "string" then
+		return ""
+	end
+	local inner = string.match(name, NAME_PATTERN)
+	if inner then
+		return inner
+	end
+	return name
+end
+
+function MPS.bagTools()
+	local result = {}
+	local backpack = LocalPlayer and LocalPlayer:FindFirstChild("Backpack")
+	if not backpack then
+		return result
+	end
+	local ok, children = pcall(function()
+		return backpack:GetChildren()
+	end)
+	if not ok then
+		return result
+	end
+	for _, child in ipairs(children) do
+		if MPS.looksLikeTool(child) then
+			result[#result + 1] = child
+		end
+	end
+	return result
+end
+
+function MPS.findBackpack(candidates)
+	local backpack = LocalPlayer and LocalPlayer:FindFirstChild("Backpack")
+	if not backpack or type(candidates) ~= "table" then
+		return nil
+	end
+	local child
+	for _, wanted in ipairs(candidates) do
+		local ok, found = pcall(function()
+			return backpack:FindFirstChild(wanted)
+		end)
+		if ok then
+			child = found
+		end
+		if child then
+			return child
+		end
+	end
+	return nil
+end
+
+function MPS.ammo(candidates)
+	local tool = MPS.findBackpack(candidates) or MPS.heldTool()
+	local value = MPS.stat(tool, "Ammo")
+	if value ~= nil then
+		return value, tool
+	end
+	if tool then
+		local ok, children = pcall(function()
+			return tool:GetChildren()
+		end)
+		if ok then
+			for _, child in ipairs(children) do
+				if string.find(string.lower(child.Name), "ammo", 1, true) then
+					local read, amount = pcall(function()
+						return child.Value
+					end)
+					if read then
+						return amount, tool
+					end
+				end
+			end
+		end
+	end
+	return nil, tool
+end
+
+function MPS.cooldown(candidates)
+	local tool = MPS.findBackpack(candidates) or MPS.heldTool()
+	local value = MPS.stat(tool, "ShootingCooldown")
+	if value ~= nil then
+		return value, tool
+	end
+	if tool then
+		local ok, children = pcall(function()
+			return tool:GetChildren()
+		end)
+		if ok then
+			for _, child in ipairs(children) do
+				local lower = string.lower(child.Name)
+				if string.find(lower, "cooldown", 1, true) or string.find(lower, "firerate", 1, true) then
+					local read, amount = pcall(function()
+						return child.Value
+					end)
+					if read then
+						return amount, tool
+					end
+				end
+			end
+		end
+	end
+	return nil, tool
+end
+
 local STAT_SUFFIX = {
 	["Ammo"] = true, ["MaxAmmo"] = true, ["Clip"] = true, ["Mag"] = true,
 	["ShootingCooldown"] = true, ["Cooldown"] = true, ["FireRate"] = true,
