@@ -2,6 +2,8 @@ local MPS = require(script.Parent.MPS)
 
 local RunService = game:GetService("RunService")
 
+local scanner = {}
+
 local candidates = {}
 local byRemote = setmetatable({}, { __mode = "k" })
 local order = {}
@@ -190,8 +192,6 @@ local function onCall(remote, method, args, count)
 	recompute(entry)
 	callSubscribers(remote, method, args, count)
 end
-
-local scanner = {}
 
 scanner.spoofMark = nil
 scanner.spoofed = false

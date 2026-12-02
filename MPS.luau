@@ -61,21 +61,28 @@ local function typeofSafe(value)
 	return type(value)
 end
 
+local LEET = {
+	["0"] = "o", ["1"] = "i", ["2"] = "z", ["3"] = "e", ["4"] = "a", ["5"] = "s",
+	["6"] = "g", ["7"] = "t", ["8"] = "b", ["9"] = "g", ["@"] = "a", ["$"] = "s",
+	["!"] = "i", ["|"] = "l", ["+"] = "t",
+}
+
 function MPS.tokenize(text)
 	if type(text) ~= "string" or text == "" then
 		return ""
 	end
 	local lower = string.lower(text)
-	local latin, count = {}, 0
+	local letters, count = {}, 0
 	for i = 1, #lower do
 		local char = string.sub(lower, i, i)
+		char = LEET[char] or char
 		local code = string.byte(char)
-		if code and ((code >= 97 and code <= 122) or (code >= 48 and code <= 57)) then
+		if code and code >= 97 and code <= 122 then
 			count += 1
-			latin[count] = char
+			letters[count] = char
 		end
 	end
-	return table.concat(latin, "", 1, count)
+	return table.concat(letters, "", 1, count)
 end
 
 function MPS.path(instance)

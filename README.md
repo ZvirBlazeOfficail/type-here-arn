@@ -19,7 +19,7 @@ loaded together (executor folder load, or `loadstring` of a bundle built from th
 | file | what it does |
 |---|---|
 | `MPS.luau` | core: l33t tokenize, path finder, remote lookup, mouse position, stat read, fs/json helpers |
-| `code.luau` | key/name scoring, remote classification, call signature |
+| `scoring.luau` | key/name scoring, remote classification, call signature |
 | `weapons.luau` | held tool detection, backpack tools, tool stats, weapon score, ammo/cooldown lookup, held-change signal |
 | `scanner.luau` | `__namecall` spy, candidate registry, template capture, ranking |
 | `prober.luau` | active `mouse.Hit` spoof, marker sweep, single probe, outgoing hold |

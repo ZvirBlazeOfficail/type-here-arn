@@ -135,7 +135,6 @@ end
 
 function Prober.sweep(duration, limit)
 	Scanner.attach()
-	LocalLimit = limit or 6
 	local list = Scanner.ranked()
 	local results = {}
 	local tested = 0
