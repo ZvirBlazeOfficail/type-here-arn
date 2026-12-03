@@ -69,3 +69,28 @@ Utils.prober.hold(channel.entry, position)  -- rewrite outgoing mouse position i
 Utils.prober.release()
 ```
 
+## Bundle
+
+`mps-utils.bundle.luau` is generated from the modules (`python3 tools/build_bundle.py`) and is
+the file to ship as one `loadstring`:
+
+```lua
+local Utils = loadstring(game:HttpGet("https://raw.githubusercontent.com/USER/REPO/main/mps-utils/mps-utils.bundle.luau"))()
+EQUIP() -- your own equip
+local channel = Utils.hunt({ listen = 3 })
+print(channel.path, channel.key, channel.vectorArg)
+```
+
+Modules require each other through `script.Parent`, so for the folder form use
+`init.luau`; for a single file use the bundle.
+
+## Presets
+
+Known channels from the hoods-info analysis are available without scanning:
+
+```lua
+Utils.presets()                     -- boom, ders, des, zhd, zea, glitch, dah
+Utils.presetFor("zhd").key          -- "Z33H00DM2U4SEP0S^2"
+Utils.applyPreset(Utils.presetFor("boom"))
+```
+
