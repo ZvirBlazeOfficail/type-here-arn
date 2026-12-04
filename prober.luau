@@ -156,6 +156,22 @@ function Prober.sweep(duration, limit)
 	return results
 end
 
+function Prober.uninstall(hard)
+	Prober.setSpoof(false)
+	if Prober.hookCallback then
+		Prober.release()
+	end
+	if hard and Prober.spoofHook then
+		local ok = pcall(function()
+			restorefunction(Prober.spoofHook)
+		end)
+		if ok then
+			Prober.spoofHook = nil
+		end
+	end
+	return true
+end
+
 function Prober.hold(entry, position)
 	Scanner.attach()
 	entry = entry or Scanner.best()

@@ -204,8 +204,14 @@ function scanner.attach()
 	local ok = pcall(function()
 		local original
 		original = hookmetamethod(game, "__namecall", function(self, ...)
+			if not spy.enabled then
+				return original(self, ...)
+			end
 			local method = getnamecallmethod()
 			if method == "FireServer" or method == "InvokeServer" then
+				if checkcaller and checkcaller() then
+					return original(self, ...)
+				end
 				local args = table.pack(...)
 				returnValue = nil
 				local hookCallback = scanner.hookCallback
@@ -238,6 +244,21 @@ end
 
 function scanner.detach()
 	spy.enabled = false
+	return true
+end
+
+function scanner.restore()
+	scanner.detach()
+	if not spy.original then
+		return false
+	end
+	local ok = pcall(function()
+		restorefunction(spy.original)
+	end)
+	if ok then
+		spy.original = nil
+	end
+	return ok
 end
 
 function scanner.attached()

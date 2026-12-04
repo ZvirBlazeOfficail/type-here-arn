@@ -654,9 +654,10 @@ function MPS.hasGun()
 	return MPS.heldTool() ~= nil
 end
 
+local heldConnection = nil
+
 function MPS.watchHeld(callback)
 	local current = MPS.heldLabel()
-	local connection = nil
 	local heartbeat = game:GetService("RunService").Heartbeat
 	local function check()
 		local name = MPS.heldLabel()
@@ -665,8 +666,19 @@ function MPS.watchHeld(callback)
 			callback(name, MPS.heldInfo())
 		end
 	end
-	connection = heartbeat:Connect(check)
-	return connection
+	if heldConnection then
+		heldConnection:Disconnect()
+	end
+	heldConnection = heartbeat:Connect(check)
+	return heldConnection
+end
+
+function MPS.stopHeldWatch()
+	if heldConnection then
+		heldConnection:Disconnect()
+		heldConnection = nil
+	end
+	return true
 end
 
 return MPS
@@ -1045,8 +1057,14 @@ function scanner.attach()
 	local ok = pcall(function()
 		local original
 		original = hookmetamethod(game, "__namecall", function(self, ...)
+			if not spy.enabled then
+				return original(self, ...)
+			end
 			local method = getnamecallmethod()
 			if method == "FireServer" or method == "InvokeServer" then
+				if checkcaller and checkcaller() then
+					return original(self, ...)
+				end
 				local args = table.pack(...)
 				returnValue = nil
 				local hookCallback = scanner.hookCallback
@@ -1079,6 +1097,21 @@ end
 
 function scanner.detach()
 	spy.enabled = false
+	return true
+end
+
+function scanner.restore()
+	scanner.detach()
+	if not spy.original then
+		return false
+	end
+	local ok = pcall(function()
+		restorefunction(spy.original)
+	end)
+	if ok then
+		spy.original = nil
+	end
+	return ok
 end
 
 function scanner.attached()
@@ -1357,6 +1390,22 @@ function Prober.sweep(duration, limit)
 	return results
 end
 
+function Prober.uninstall(hard)
+	Prober.setSpoof(false)
+	if Prober.hookCallback then
+		Prober.release()
+	end
+	if hard and Prober.spoofHook then
+		local ok = pcall(function()
+			restorefunction(Prober.spoofHook)
+		end)
+		if ok then
+			Prober.spoofHook = nil
+		end
+	end
+	return true
+end
+
 function Prober.hold(entry, position)
 	Scanner.attach()
 	entry = entry or Scanner.best()
@@ -1424,6 +1473,8 @@ function Detect.trackWeapon()
 	return profile
 end
 
+Detect.connections = {}
+
 function Detect.weaponEquipHook(callback)
 	local last = MPS.heldLabel()
 	local connection = RunService.Heartbeat:Connect(function()
@@ -1438,6 +1489,7 @@ function Detect.weaponEquipHook(callback)
 			end
 		end
 	end)
+	Detect.connections[#Detect.connections + 1] = connection
 	return connection
 end
 
@@ -1553,6 +1605,16 @@ function Detect.send(position)
 	return ok
 end
 
+function Detect.unplug()
+	for _, connection in ipairs(Detect.connections) do
+		pcall(function()
+			connection:Disconnect()
+		end)
+	end
+	Detect.connections = {}
+	return true
+end
+
 function Detect.dump()
 	if not Detect.found then
 		return nil
@@ -1597,10 +1659,12 @@ MPS.ready = false
 
 function MPS.start(options)
 	options = options or {}
-	Scanner.attach()
+	if options.hook ~= false then
+		Scanner.attach()
+	end
 	Scanner.scan()
 	Detect.verbose = options.verbose == true
-	if options.weaponHook ~= false then
+	if options.weaponHook == true then
 		Detect.weaponEquipHook(options.onWeaponChanged)
 	end
 	if options.hunt then
@@ -1610,10 +1674,17 @@ function MPS.start(options)
 	return MPS
 end
 
-function MPS.stop()
-	Scanner.detach()
-	Prober.setSpoof(false)
-	Prober.release()
+function MPS.stop(options)
+	options = options or {}
+	Detect.unplug()
+	MPS.stopHeldWatch()
+	Prober.uninstall(options.hard)
+	if options.hard then
+		Scanner.restore()
+	else
+		Scanner.detach()
+	end
+	Scanner.clear()
 	MPS.ready = false
 	return MPS
 end
@@ -1626,7 +1697,9 @@ function MPS.channel()
 	return Detect.found or Scanner.describe(Scanner.best())
 end
 
-MPS.start({ hunt = false })
+function MPS.active()
+	return Scanner.attached()
+end
 
 return MPS
 end

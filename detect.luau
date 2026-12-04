@@ -38,6 +38,8 @@ function Detect.trackWeapon()
 	return profile
 end
 
+Detect.connections = {}
+
 function Detect.weaponEquipHook(callback)
 	local last = MPS.heldLabel()
 	local connection = RunService.Heartbeat:Connect(function()
@@ -52,6 +54,7 @@ function Detect.weaponEquipHook(callback)
 			end
 		end
 	end)
+	Detect.connections[#Detect.connections + 1] = connection
 	return connection
 end
 
@@ -165,6 +168,16 @@ function Detect.send(position)
 		end)
 	end
 	return ok
+end
+
+function Detect.unplug()
+	for _, connection in ipairs(Detect.connections) do
+		pcall(function()
+			connection:Disconnect()
+		end)
+	end
+	Detect.connections = {}
+	return true
 end
 
 function Detect.dump()

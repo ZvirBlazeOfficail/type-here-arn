@@ -283,9 +283,10 @@ function MPS.hasGun()
 	return MPS.heldTool() ~= nil
 end
 
+local heldConnection = nil
+
 function MPS.watchHeld(callback)
 	local current = MPS.heldLabel()
-	local connection = nil
 	local heartbeat = game:GetService("RunService").Heartbeat
 	local function check()
 		local name = MPS.heldLabel()
@@ -294,8 +295,19 @@ function MPS.watchHeld(callback)
 			callback(name, MPS.heldInfo())
 		end
 	end
-	connection = heartbeat:Connect(check)
-	return connection
+	if heldConnection then
+		heldConnection:Disconnect()
+	end
+	heldConnection = heartbeat:Connect(check)
+	return heldConnection
+end
+
+function MPS.stopHeldWatch()
+	if heldConnection then
+		heldConnection:Disconnect()
+		heldConnection = nil
+	end
+	return true
 end
 
 return MPS
