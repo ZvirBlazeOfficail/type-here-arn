@@ -42,25 +42,25 @@ function MPS.bagTools()
 		return result
 	end
 	for _, child in ipairs(children) do
-		if MPS.looksLikeTool(child) then
+		if MPS.toolLike(child) then
 			result[#result + 1] = child
 		end
 	end
 	return result
 end
 
-function MPS.findBackpack(candidates)
+function MPS.backpack(candidates)
 	local backpack = LocalPlayer and LocalPlayer:FindFirstChild("Backpack")
 	if not backpack or type(candidates) ~= "table" then
 		return nil
 	end
 	local child
 	for _, wanted in ipairs(candidates) do
-		local ok, found = pcall(function()
+		local ok, hit = pcall(function()
 			return backpack:FindFirstChild(wanted)
 		end)
 		if ok then
-			child = found
+			child = hit
 		end
 		if child then
 			return child
@@ -70,7 +70,7 @@ function MPS.findBackpack(candidates)
 end
 
 function MPS.ammo(candidates)
-	local tool = MPS.findBackpack(candidates) or MPS.heldTool()
+	local tool = MPS.backpack(candidates) or MPS.held()
 	local value = MPS.stat(tool, "Ammo")
 	if value ~= nil then
 		return value, tool
@@ -96,7 +96,7 @@ function MPS.ammo(candidates)
 end
 
 function MPS.cooldown(candidates)
-	local tool = MPS.findBackpack(candidates) or MPS.heldTool()
+	local tool = MPS.backpack(candidates) or MPS.held()
 	local value = MPS.stat(tool, "ShootingCooldown")
 	if value ~= nil then
 		return value, tool
@@ -136,7 +136,7 @@ local WEAPON_WORDS = {
 	"stop sign", "fist", "weapon", "firearm", "double barrel", "db",
 }
 
-function MPS.hasWeaponWord(name)
+function MPS.weaponWord(name)
 	if type(name) ~= "string" then
 		return false
 	end
@@ -149,7 +149,7 @@ function MPS.hasWeaponWord(name)
 	return false
 end
 
-function MPS.looksLikeTool(instance)
+function MPS.toolLike(instance)
 	if not instance then
 		return false
 	end
@@ -162,7 +162,7 @@ function MPS.looksLikeTool(instance)
 	return true
 end
 
-function MPS.toolStats(tool)
+function MPS.stats(tool)
 	local stats = {}
 	if not tool then
 		return stats
@@ -196,10 +196,10 @@ function MPS.gunScore(tool)
 		return 0
 	end
 	local score = 0
-	if MPS.hasWeaponWord(tool.Name) then
+	if MPS.weaponWord(tool.Name) then
 		score += 50
 	end
-	for _, stat in ipairs(MPS.toolStats(tool)) do
+	for _, stat in ipairs(MPS.stats(tool)) do
 		if stat.name == "Ammo" or stat.name == "ShootingCooldown" or stat.name == "Damage" then
 			score += 30
 		elseif STAT_SUFFIX[stat.name] then
@@ -209,7 +209,7 @@ function MPS.gunScore(tool)
 	return score
 end
 
-function MPS.heldTool()
+function MPS.held()
 	local character = LocalPlayer and LocalPlayer.Character
 	if not character then
 		return nil
@@ -222,7 +222,7 @@ function MPS.heldTool()
 	end
 	local fallback = nil
 	for _, child in ipairs(children) do
-		if MPS.looksLikeTool(child) then
+		if MPS.toolLike(child) then
 			if MPS.gunScore(child) > 0 then
 				return child
 			end
@@ -245,7 +245,7 @@ function MPS.bagList()
 		return result
 	end
 	for _, child in ipairs(children) do
-		if MPS.looksLikeTool(child) then
+		if MPS.toolLike(child) then
 			result[#result + 1] = child
 		end
 	end
@@ -253,7 +253,7 @@ function MPS.bagList()
 end
 
 function MPS.heldLabel()
-	local tool = MPS.heldTool()
+	local tool = MPS.held()
 	if not tool then
 		return nil
 	end
@@ -261,7 +261,7 @@ function MPS.heldLabel()
 end
 
 function MPS.heldInfo()
-	local tool = MPS.heldTool()
+	local tool = MPS.held()
 	if not tool then
 		return nil
 	end
@@ -272,15 +272,15 @@ function MPS.heldInfo()
 		tool = tool,
 		class = tool.ClassName,
 		score = MPS.gunScore(tool),
-		stats = MPS.toolStats(tool),
+		stats = MPS.stats(tool),
 		ammo = ammo,
 		cooldown = cooldown,
-		isWeapon = MPS.gunScore(tool) > 0,
+		gun = MPS.gunScore(tool) > 0,
 	}
 end
 
 function MPS.hasGun()
-	return MPS.heldTool() ~= nil
+	return MPS.held() ~= nil
 end
 
 local heldConnection = nil
@@ -302,7 +302,7 @@ function MPS.watchHeld(callback)
 	return heldConnection
 end
 
-function MPS.stopHeldWatch()
+function MPS.unwatchHeld()
 	if heldConnection then
 		heldConnection:Disconnect()
 		heldConnection = nil

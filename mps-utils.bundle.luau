@@ -5,58 +5,41 @@ local __chunks = {}
 __chunks["MPS"] = function()
 local MPS = {}
 
-MPS.version = "1.0.0"
-
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LocalPlayer = Players.LocalPlayer
 
 function MPS.stat(tool, name)
-	if not tool or type(name) ~= "string" then
+	if not tool then
 		return nil
 	end
-	local child
-	local ok, found = pcall(function()
-		return tool:FindFirstChild(name)
-	end)
-	if ok then
-		child = found
-	end
+	local child = tool:FindFirstChild(name)
 	if not child then
 		return nil
 	end
-	local valueOk, value = pcall(function()
+	local ok, value = pcall(function()
 		return child.Value
 	end)
-	if valueOk then
-		return value, child
-	end
-	return nil, child
+	return ok and value or nil, child
 end
 
 function MPS.armed(profile)
-	if not profile then
-		return false
+	if profile and profile.ammo then
+		return profile.ammo > 0
 	end
-	if profile.ammo ~= nil and profile.ammo <= 0 then
-		return false
-	end
-	return true
+	return profile ~= nil
 end
 
+-- cooldown в секундах, если игра отдаёт его числом
 function MPS.holdTime(profile)
-	if not profile or not profile.cooldown then
-		return nil
+	local cd = profile and profile.cooldown
+	if type(cd) == "number" then
+		return cd > 0 and cd or nil
 	end
-	local value = profile.cooldown
-	if type(value) == "number" and value > 0 then
-		return value
-	end
-	return nil
 end
 
-local function typeofSafe(value)
+local function kindOf(value)
 	if typeof then
 		local ok, result = pcall(typeof, value)
 		if ok then
@@ -108,7 +91,7 @@ function MPS.path(instance)
 	return table.concat(parts, ".")
 end
 
-function MPS.findRemote(name)
+function MPS.remoteBy(name)
 	if type(name) ~= "string" or name == "" then
 		return nil
 	end
@@ -141,7 +124,7 @@ function MPS.findRemote(name)
 	return nil
 end
 
-function MPS.listRemotes()
+function MPS.remoteList()
 	local result = {}
 	local stack = { ReplicatedStorage, game:GetService("ReplicatedFirst") }
 	local visited = 0
@@ -169,7 +152,7 @@ function MPS.listRemotes()
 	return result
 end
 
-function MPS.getMouse()
+function MPS.mouseOf()
 	if not LocalPlayer then
 		return nil
 	end
@@ -182,8 +165,8 @@ function MPS.getMouse()
 	return nil
 end
 
-function MPS.mousePosition()
-	local mouse = MPS.getMouse()
+function MPS.cursor()
+	local mouse = MPS.mouseOf()
 	if not mouse then
 		return nil
 	end
@@ -229,7 +212,7 @@ function MPS.copy(text)
 	return ok
 end
 
-function MPS.jsonEncode(value)
+function MPS.toJson(value)
 	local ok, encoded = pcall(function()
 		return game:GetService("HttpService"):JSONEncode(value)
 	end)
@@ -239,7 +222,7 @@ function MPS.jsonEncode(value)
 	return nil
 end
 
-function MPS.jsonDecode(text)
+function MPS.fromJson(text)
 	if type(text) ~= "string" or text == "" then
 		return nil
 	end
@@ -289,7 +272,7 @@ local function countWords(normalized, words)
 	return count, hits
 end
 
-function MPS.scoreKey(text)
+function MPS.keyScore(text)
 	local normalized = MPS.tokenize(text)
 	if #normalized < 4 then
 		return 0, nil
@@ -314,7 +297,7 @@ function MPS.scoreKey(text)
 	return 0, nil
 end
 
-function MPS.scoreName(text)
+function MPS.nameScore(text)
 	local normalized = MPS.tokenize(text)
 	local aim = countWords(normalized, AIM_WORDS)
 	local pos = countWords(normalized, POS_WORDS)
@@ -330,7 +313,7 @@ function MPS.scoreName(text)
 	return 0
 end
 
-function MPS.isRemote(instance)
+function MPS.remoteLike(instance)
 	if not instance then
 		return false
 	end
@@ -338,17 +321,17 @@ function MPS.isRemote(instance)
 	return className == "RemoteEvent" or className == "RemoteFunction" or className == "UnreliableRemoteEvent"
 end
 
-function MPS.methodOf(instance)
+function MPS.method(instance)
 	if instance and instance.ClassName == "RemoteFunction" then
 		return "InvokeServer"
 	end
 	return "FireServer"
 end
 
-function MPS.signature(args, count)
+function MPS.shape(a, count)
 	local parts = {}
 	for i = 1, count do
-		parts[i] = typeofSafeKind(args[i])
+		parts[i] = typeofSafeKind(a[i])
 	end
 	return parts
 end
@@ -413,25 +396,25 @@ function MPS.bagTools()
 		return result
 	end
 	for _, child in ipairs(children) do
-		if MPS.looksLikeTool(child) then
+		if MPS.toolLike(child) then
 			result[#result + 1] = child
 		end
 	end
 	return result
 end
 
-function MPS.findBackpack(candidates)
+function MPS.backpack(candidates)
 	local backpack = LocalPlayer and LocalPlayer:FindFirstChild("Backpack")
 	if not backpack or type(candidates) ~= "table" then
 		return nil
 	end
 	local child
 	for _, wanted in ipairs(candidates) do
-		local ok, found = pcall(function()
+		local ok, hit = pcall(function()
 			return backpack:FindFirstChild(wanted)
 		end)
 		if ok then
-			child = found
+			child = hit
 		end
 		if child then
 			return child
@@ -441,7 +424,7 @@ function MPS.findBackpack(candidates)
 end
 
 function MPS.ammo(candidates)
-	local tool = MPS.findBackpack(candidates) or MPS.heldTool()
+	local tool = MPS.backpack(candidates) or MPS.held()
 	local value = MPS.stat(tool, "Ammo")
 	if value ~= nil then
 		return value, tool
@@ -467,7 +450,7 @@ function MPS.ammo(candidates)
 end
 
 function MPS.cooldown(candidates)
-	local tool = MPS.findBackpack(candidates) or MPS.heldTool()
+	local tool = MPS.backpack(candidates) or MPS.held()
 	local value = MPS.stat(tool, "ShootingCooldown")
 	if value ~= nil then
 		return value, tool
@@ -507,7 +490,7 @@ local WEAPON_WORDS = {
 	"stop sign", "fist", "weapon", "firearm", "double barrel", "db",
 }
 
-function MPS.hasWeaponWord(name)
+function MPS.weaponWord(name)
 	if type(name) ~= "string" then
 		return false
 	end
@@ -520,7 +503,7 @@ function MPS.hasWeaponWord(name)
 	return false
 end
 
-function MPS.looksLikeTool(instance)
+function MPS.toolLike(instance)
 	if not instance then
 		return false
 	end
@@ -533,7 +516,7 @@ function MPS.looksLikeTool(instance)
 	return true
 end
 
-function MPS.toolStats(tool)
+function MPS.stats(tool)
 	local stats = {}
 	if not tool then
 		return stats
@@ -567,10 +550,10 @@ function MPS.gunScore(tool)
 		return 0
 	end
 	local score = 0
-	if MPS.hasWeaponWord(tool.Name) then
+	if MPS.weaponWord(tool.Name) then
 		score += 50
 	end
-	for _, stat in ipairs(MPS.toolStats(tool)) do
+	for _, stat in ipairs(MPS.stats(tool)) do
 		if stat.name == "Ammo" or stat.name == "ShootingCooldown" or stat.name == "Damage" then
 			score += 30
 		elseif STAT_SUFFIX[stat.name] then
@@ -580,7 +563,7 @@ function MPS.gunScore(tool)
 	return score
 end
 
-function MPS.heldTool()
+function MPS.held()
 	local character = LocalPlayer and LocalPlayer.Character
 	if not character then
 		return nil
@@ -593,7 +576,7 @@ function MPS.heldTool()
 	end
 	local fallback = nil
 	for _, child in ipairs(children) do
-		if MPS.looksLikeTool(child) then
+		if MPS.toolLike(child) then
 			if MPS.gunScore(child) > 0 then
 				return child
 			end
@@ -616,7 +599,7 @@ function MPS.bagList()
 		return result
 	end
 	for _, child in ipairs(children) do
-		if MPS.looksLikeTool(child) then
+		if MPS.toolLike(child) then
 			result[#result + 1] = child
 		end
 	end
@@ -624,7 +607,7 @@ function MPS.bagList()
 end
 
 function MPS.heldLabel()
-	local tool = MPS.heldTool()
+	local tool = MPS.held()
 	if not tool then
 		return nil
 	end
@@ -632,7 +615,7 @@ function MPS.heldLabel()
 end
 
 function MPS.heldInfo()
-	local tool = MPS.heldTool()
+	local tool = MPS.held()
 	if not tool then
 		return nil
 	end
@@ -643,15 +626,15 @@ function MPS.heldInfo()
 		tool = tool,
 		class = tool.ClassName,
 		score = MPS.gunScore(tool),
-		stats = MPS.toolStats(tool),
+		stats = MPS.stats(tool),
 		ammo = ammo,
 		cooldown = cooldown,
-		isWeapon = MPS.gunScore(tool) > 0,
+		gun = MPS.gunScore(tool) > 0,
 	}
 end
 
 function MPS.hasGun()
-	return MPS.heldTool() ~= nil
+	return MPS.held() ~= nil
 end
 
 local heldConnection = nil
@@ -673,7 +656,7 @@ function MPS.watchHeld(callback)
 	return heldConnection
 end
 
-function MPS.stopHeldWatch()
+function MPS.unwatchHeld()
 	if heldConnection then
 		heldConnection:Disconnect()
 		heldConnection = nil
@@ -694,7 +677,7 @@ function MPS.storeProfile(profile)
 	if type(profile) ~= "table" then
 		return false
 	end
-	local encoded = MPS.jsonEncode(profile)
+	local encoded = MPS.toJson(profile)
 	if not encoded then
 		return false
 	end
@@ -706,14 +689,14 @@ function MPS.readProfile()
 	if not raw then
 		return nil
 	end
-	local decoded = MPS.jsonDecode(raw)
+	local decoded = MPS.fromJson(raw)
 	if type(decoded) ~= "table" then
 		return nil
 	end
 	return decoded
 end
 
-function MPS.exportChannel(channel)
+function MPS.dumpChannel(channel)
 	if type(channel) ~= "table" or type(channel.path) ~= "string" then
 		return nil
 	end
@@ -722,12 +705,12 @@ function MPS.exportChannel(channel)
 		method = channel.method,
 		key = channel.key,
 		vectorArg = channel.vectorArg,
-		signature = channel.signature,
+		shape = channel.shape,
 		score = channel.score,
 		level = channel.level,
 		weapon = channel.weapon,
 	}
-	local encoded = MPS.jsonEncode(payload)
+	local encoded = MPS.toJson(payload)
 	if not encoded then
 		return nil
 	end
@@ -752,7 +735,7 @@ local presets = {
 		method = "FireServer",
 		key = "UpdateMousePos",
 		vectorArg = 2,
-		signature = { "string", "Vector3" },
+		shape = { "string", "Vector3" },
 	},
 	{
 		game = "ders",
@@ -760,7 +743,7 @@ local presets = {
 		method = "FireServer",
 		key = "D3RHooDMSOUEPoS233^+",
 		vectorArg = 2,
-		signature = { "string", "Vector3" },
+		shape = { "string", "Vector3" },
 	},
 	{
 		game = "des",
@@ -768,7 +751,7 @@ local presets = {
 		method = "FireServer",
 		key = "Y31HooDMSOUEPoS233^+",
 		vectorArg = 2,
-		signature = { "string", "Vector3" },
+		shape = { "string", "Vector3" },
 	},
 	{
 		game = "zhd",
@@ -776,7 +759,7 @@ local presets = {
 		method = "FireServer",
 		key = "Z33H00DM2U4SEP0S^2",
 		vectorArg = 2,
-		signature = { "string", "Vector3" },
+		shape = { "string", "Vector3" },
 	},
 	{
 		game = "zea",
@@ -784,7 +767,7 @@ local presets = {
 		method = "FireServer",
 		key = "Z3eHooDMSOUEPoS233^+",
 		vectorArg = 2,
-		signature = { "string", "Vector3" },
+		shape = { "string", "Vector3" },
 	},
 	{
 		game = "glitch",
@@ -792,7 +775,7 @@ local presets = {
 		method = "FireServer",
 		key = nil,
 		vectorArg = 1,
-		signature = { "Vector3" },
+		shape = { "Vector3" },
 	},
 	{
 		game = "dah",
@@ -800,7 +783,7 @@ local presets = {
 		method = "FireServer",
 		key = "UpdateMousePos",
 		vectorArg = 2,
-		signature = { "string", "Vector3" },
+		shape = { "string", "Vector3" },
 	},
 }
 
@@ -828,7 +811,7 @@ function MPS.applyPreset(preset)
 	if type(preset) ~= "table" then
 		return nil
 	end
-	local remote = MPS.findRemote(preset.path)
+	local remote = MPS.remoteBy(preset.path)
 	if not remote then
 		return nil
 	end
@@ -839,7 +822,7 @@ function MPS.applyPreset(preset)
 		key = preset.key,
 		keyOverride = true,
 		vectorIndex = preset.vectorArg,
-		signature = preset.signature,
+		shape = preset.shape,
 		level = "PRESET",
 		score = 100,
 		game = preset.game,
@@ -862,8 +845,8 @@ local byRemote = setmetatable({}, { __mode = "k" })
 local order = {}
 local spy = {
 	enabled = false,
-	original = nil,
-	subscribers = {},
+	prev = nil,
+	listeners = {},
 }
 
 local function note(entry, text)
@@ -878,11 +861,11 @@ local function note(entry, text)
 	entry.notes[#entry.notes + 1] = text
 end
 
-local function recompute(entry)
+local function recount(entry)
 	local keyScore, keyText = 0, nil
 	for _, record in pairs(entry.keys) do
 		local value = record.score or 0
-		if record.hasVector then
+		if record.vecd then
 			value += 10
 		end
 		if value > keyScore then
@@ -943,7 +926,7 @@ local function register(remote, method)
 		remote = remote,
 		name = name,
 		path = MPS.path(remote),
-		method = method or MPS.methodOf(remote),
+		method = method or MPS.method(remote),
 		keys = {},
 		seen = 0,
 		vectorSeen = 0,
@@ -954,8 +937,8 @@ local function register(remote, method)
 		template = nil,
 		rate = 0,
 		times = {},
-		nameScore = MPS.scoreName(name),
-		score = MPS.scoreName(name),
+		nameScore = MPS.nameScore(name),
+		score = MPS.nameScore(name),
 		key = nil,
 		notes = {},
 	}
@@ -965,10 +948,10 @@ local function register(remote, method)
 	return entry
 end
 
-local function snapshot(args, count)
+local function freeze(a, count)
 	local copy = { n = count, items = {} }
 	for i = 1, count do
-		local value = args[i]
+		local value = a[i]
 		local kind = typeof(value)
 		if kind == "Vector3" or kind == "Vector2" or kind == "CFrame" then
 			copy.items[i] = { kind = kind }
@@ -992,20 +975,20 @@ local function distance(a, b)
 	return math.huge
 end
 
-local function callSubscribers(remote, method, args, count)
-	for _, callback in ipairs(spy.subscribers) do
-		pcall(callback, remote, method, args, count)
+local function callSubscribers(remote, method, a, count)
+	for _, callback in ipairs(spy.listeners) do
+		pcall(callback, remote, method, a, count)
 	end
 end
 
-local function onCall(remote, method, args, count)
+local function onCall(remote, method, a, count)
 	if checkcaller and checkcaller() then
 		return
 	end
 	local entry = register(remote, method)
-	if count >= 1 and typeof(args[1]) == "string" then
-		local key = args[1]
-		local score, pattern = MPS.scoreKey(key)
+	if count >= 1 and typeof(a[1]) == "string" then
+		local key = a[1]
+		local score, pattern = MPS.keyScore(key)
 		local record = entry.keys[key]
 		if not record then
 			record = { key = key, score = score, pattern = pattern, seen = 0 }
@@ -1019,9 +1002,9 @@ local function onCall(remote, method, args, count)
 	if #entry.times > 64 then
 		table.remove(entry.times, 1)
 	end
-	local reference = MPS.mousePosition()
+	local reference = MPS.cursor()
 	for i = 1, count do
-		local value = args[i]
+		local value = a[i]
 		if typeof(value) == "Vector3" then
 			entry.vectorSeen += 1
 			if not entry.vectorIndex then
@@ -1035,96 +1018,96 @@ local function onCall(remote, method, args, count)
 			end
 		end
 	end
-	local hasVector = entry.vectorSeen > 0
+	local vecd = entry.vectorSeen > 0
 	for _, record in pairs(entry.keys) do
-		record.hasVector = hasVector
+		record.vecd = vecd
 	end
 	if entry.spoofHits > 0 or entry.mouseMatches > 0 then
-		entry.template = snapshot(args, count)
+		entry.template = freeze(a, count)
 	end
-	recompute(entry)
-	callSubscribers(remote, method, args, count)
+	recount(entry)
+	callSubscribers(remote, method, a, count)
 end
 
 scanner.spoofMark = nil
 scanner.spoofed = false
-scanner.subscribers = spy.subscribers
+scanner.listeners = spy.listeners
 
-function scanner.attach()
+function scanner.start()
 	if spy.enabled then
 		return true
 	end
 	local ok = pcall(function()
-		local original
-		original = hookmetamethod(game, "__namecall", function(self, ...)
+		local prev
+		prev = hookmetamethod(game, "__namecall", function(self, ...)
 			if not spy.enabled then
-				return original(self, ...)
+				return prev(self, ...)
 			end
 			local method = getnamecallmethod()
 			if method == "FireServer" or method == "InvokeServer" then
 				if checkcaller and checkcaller() then
-					return original(self, ...)
+					return prev(self, ...)
 				end
-				local args = table.pack(...)
+				local a = table.pack(...)
 				returnValue = nil
 				local hookCallback = scanner.hookCallback
 				if hookCallback and scanner.hookRemote == self then
 					local index = scanner.hookIndex or 1
-					for i = 1, args.n do
-						if typeof(args[i]) == "Vector3" then
+					for i = 1, a.n do
+						if typeof(a[i]) == "Vector3" then
 							index = i
 							break
 						end
 					end
-					local replaced = hookCallback(args[index])
+					local replaced = hookCallback(a[index])
 					if typeof(replaced) == "Vector3" then
-						args[index] = replaced
+						a[index] = replaced
 					end
-					if scanner.hookKey and args.n >= 1 and typeof(args[1]) == "string" then
-						args[1] = scanner.hookKey
+					if scanner.hookKey and a.n >= 1 and typeof(a[1]) == "string" then
+						a[1] = scanner.hookKey
 					end
-					return original(self, table.unpack(args, 1, args.n))
+					return prev(self, table.unpack(a, 1, a.n))
 				end
-				pcall(onCall, self, method, args, args.n)
+				pcall(onCall, self, method, a, a.n)
 			end
-			return original(self, ...)
+			return prev(self, ...)
 		end)
-		spy.original = original
+		spy.prev = prev
 		spy.enabled = true
 	end)
 	return ok and spy.enabled
 end
 
-function scanner.detach()
+function scanner.mute()
 	spy.enabled = false
 	return true
 end
 
-function scanner.restore()
-	scanner.detach()
-	if not spy.original then
+function scanner.unhook()
+	scanner.mute()
+	if not spy.prev then
 		return false
 	end
 	local ok = pcall(function()
-		restorefunction(spy.original)
+		restorefunction(spy.prev)
 	end)
 	if ok then
-		spy.original = nil
+		spy.prev = nil
 	end
 	return ok
 end
 
-function scanner.attached()
+function scanner.hooked()
 	return spy.enabled
 end
 
 function scanner.subscribe(callback)
-	spy.subscribers[#spy.subscribers + 1] = callback
+	spy.listeners[#spy.listeners + 1] = callback
 	return {
 		Disconnect = function()
-			for index, item in ipairs(spy.subscribers) do
+			for index, item in ipairs(spy.listeners) do
 				if item == callback then
-					table.remove(spy.subscribers, index)
+					table.remove(spy.listeners, index)
 					return
 				end
 			end
@@ -1133,9 +1116,9 @@ function scanner.subscribe(callback)
 end
 
 function scanner.scan()
-	local remotes = MPS.listRemotes()
+	local remotes = MPS.remoteList()
 	for _, remote in ipairs(remotes) do
-		register(remote, MPS.methodOf(remote))
+		register(remote, MPS.method(remote))
 	end
 	return #candidates
 end
@@ -1155,13 +1138,13 @@ function scanner.get(name)
 end
 
 function scanner.add(remote)
-	if not MPS.isRemote(remote) then
+	if not MPS.remoteLike(remote) then
 		return nil
 	end
-	return register(remote, MPS.methodOf(remote))
+	return register(remote, MPS.method(remote))
 end
 
-function scanner.ranked()
+function scanner.list()
 	local list = {}
 	for _, entry in ipairs(candidates) do
 		list[#list + 1] = entry
@@ -1175,16 +1158,16 @@ function scanner.ranked()
 	return list
 end
 
-function scanner.best()
-	for _, entry in ipairs(scanner.ranked()) do
+function scanner.top()
+	for _, entry in ipairs(scanner.list()) do
 		if entry.score >= 90 and entry.template then
 			return entry
 		end
 	end
-	return scanner.ranked()[1]
+	return scanner.list()[1]
 end
 
-function scanner.clear()
+function scanner.wipe()
 	for key in pairs(byRemote) do
 		byRemote[key] = nil
 	end
@@ -1193,8 +1176,8 @@ function scanner.clear()
 	return true
 end
 
-function scanner.describe(entry)
-	entry = entry or scanner.best()
+function scanner.info(entry)
+	entry = entry or scanner.top()
 	if not entry then
 		return nil
 	end
@@ -1203,7 +1186,7 @@ function scanner.describe(entry)
 		method = entry.method,
 		key = entry.key,
 		vectorArg = entry.vectorIndex,
-		signature = entry.template and MPS.signature(entry.template.items, entry.template.n) or nil,
+		shape = entry.template and MPS.shape(entry.template.items, entry.template.n) or nil,
 		score = entry.score,
 		level = level(entry),
 		rate = entry.rate,
@@ -1215,12 +1198,12 @@ function scanner.describe(entry)
 	}
 end
 
-function scanner.levelOf(entry)
+function scanner.level(entry)
 	return level(entry)
 end
 
-function scanner.recompute(entry)
-	return recompute(entry)
+function scanner.recount(entry)
+	return recount(entry)
 end
 
 function scanner.note(entry, text)
@@ -1249,34 +1232,34 @@ Prober.spoofHook = nil
 Prober.spoofed = false
 Prober.mark = nil
 
-function Prober.installSpoofer()
+function Prober.mount()
 	if Prober.spoofHook then
 		return true
 	end
 	local ok = pcall(function()
-		local mouse = MPS.getMouse()
+		local mouse = MPS.mouseOf()
 		if not mouse then
 			return
 		end
-		local original
-		original = hookmetamethod(game, "__index", function(self, key)
+		local prev
+		prev = hookmetamethod(game, "__index", function(self, key)
 			if Prober.spoofed and Prober.mark and self == mouse then
 				if key == "Hit" or key == "hit" then
 					local mark = Prober.mark
 					return CFrame.new(mark.X, mark.Y, mark.Z)
 				end
 			end
-			return original(self, key)
+			return prev(self, key)
 		end, false)
-		Prober.spoofHook = original
+		Prober.spoofHook = prev
 		Prober.mouse = mouse
 	end)
 	return ok and Prober.spoofHook ~= nil
 end
 
-function Prober.setSpoof(enabled, mark)
+function Prober.switchSpoof(enabled, mark)
 	if enabled then
-		if not Prober.installSpoofer() then
+		if not Prober.mount() then
 			return false
 		end
 		Prober.mark = mark
@@ -1293,90 +1276,90 @@ function Prober.setSpoof(enabled, mark)
 end
 
 function Prober.spoof(entry, duration)
-	Scanner.attach()
-	entry = entry or Scanner.best()
+	Scanner.start()
+	entry = entry or Scanner.top()
 	if not entry then
-		return nil, "no candidate"
+		return nil, "no cand"
 	end
-	local real = MPS.mousePosition()
+	local real = MPS.cursor()
 	if not real then
 		return nil, "mouse.Hit unavailable"
 	end
-	if not Prober.installSpoofer() then
+	if not Prober.mount() then
 		return nil, "__index hook unavailable"
 	end
 	local before = entry.spoofHits
 	for _, offset in ipairs(MARKERS) do
-		Prober.setSpoof(true, real + offset)
+		Prober.switchSpoof(true, real + offset)
 		local stamp = os.clock()
 		while os.clock() - stamp < (duration or 0.5) do
 			RunService.Heartbeat:Wait()
 		end
-		Prober.setSpoof(false)
+		Prober.switchSpoof(false)
 		if entry.spoofHits > before then
 			Scanner.note(entry, "mouse.Hit spoof captured")
-			Scanner.recompute(entry)
-			return Scanner.describe(entry)
+			Scanner.recount(entry)
+			return Scanner.info(entry)
 		end
 	end
 	return nil, "spoof not observed"
 end
 
 function Prober.probe(entry)
-	Scanner.attach()
-	entry = entry or Scanner.best()
+	Scanner.start()
+	entry = entry or Scanner.top()
 	if not entry then
-		return nil, "no candidate"
+		return nil, "no cand"
 	end
 	local index = entry.vectorIndex or 2
 	local key = entry.key
 	local position = Vector3.new(917.25, 43.5, -611.75)
 	local method = entry.method
-	local args
+	local a
 	if entry.template then
-		args = { n = entry.template.n }
+		a = { n = entry.template.n }
 		for i = 1, entry.template.n do
 			local item = entry.template.items[i]
 			if item.kind == "Vector3" then
-				args[i] = position
+				a[i] = position
 			elseif i == 1 and key then
-				args[i] = key
+				a[i] = key
 			else
-				args[i] = item.value
+				a[i] = item.value
 			end
 		end
 	elseif key then
-		args = { n = 2, key, position }
+		a = { n = 2, key, position }
 	else
-		args = { n = 1, position }
+		a = { n = 1, position }
 	end
 	local ok
 	if method == "InvokeServer" then
 		ok = pcall(function()
-			entry.remote:InvokeServer(table.unpack(args, 1, args.n))
+			entry.remote:InvokeServer(table.unpack(a, 1, a.n))
 		end)
 	else
 		ok = pcall(function()
-			entry.remote:FireServer(table.unpack(args, 1, args.n))
+			entry.remote:FireServer(table.unpack(a, 1, a.n))
 		end)
 	end
 	if ok then
 		Scanner.note(entry, "probe accepted")
-		Scanner.recompute(entry)
+		Scanner.recount(entry)
 	end
-	return Scanner.describe(entry), ok
+	return Scanner.info(entry), ok
 end
 
-function Prober.sweep(duration, limit)
-	Scanner.attach()
-	local list = Scanner.ranked()
+function Prober.walk(duration, limit)
+	Scanner.start()
+	local list = Scanner.list()
 	local results = {}
 	local tested = 0
 	for _, entry in ipairs(list) do
 		if tested >= (limit or 6) then
 			break
 		end
-		if entry.score >= 30 or MPS.scoreName(entry.name) >= 30 then
+		if entry.score >= 30 or MPS.nameScore(entry.name) >= 30 then
 			tested += 1
 			local description = Prober.probe(entry)
 			if description then
@@ -1390,10 +1373,10 @@ function Prober.sweep(duration, limit)
 	return results
 end
 
-function Prober.uninstall(hard)
-	Prober.setSpoof(false)
+function Prober.teardown(hard)
+	Prober.switchSpoof(false)
 	if Prober.hookCallback then
-		Prober.release()
+		Prober.drop()
 	end
 	if hard and Prober.spoofHook then
 		local ok = pcall(function()
@@ -1406,23 +1389,23 @@ function Prober.uninstall(hard)
 	return true
 end
 
-function Prober.hold(entry, position)
-	Scanner.attach()
-	entry = entry or Scanner.best()
+function Prober.pin(entry, position)
+	Scanner.start()
+	entry = entry or Scanner.top()
 	if not entry then
-		return false, "no candidate"
+		return false, "no cand"
 	end
 	Scanner.hookRemote = entry.remote
 	Scanner.hookIndex = entry.vectorIndex or 2
 	Scanner.hookKey = entry.key
-	Prober.holdPosition = position or MPS.mousePosition()
+	Prober.holdPosition = position or MPS.cursor()
 	Scanner.hookCallback = function()
 		return Prober.holdPosition
 	end
 	return true
 end
 
-function Prober.release()
+function Prober.drop()
 	Scanner.hookCallback = nil
 	Prober.holdPosition = nil
 	return true
@@ -1433,6 +1416,7 @@ end
 
 -- chunk: detect
 __chunks["detect"] = function()
+--!nonstrict
 local MPS = __MPS
 local Scanner = __scanner
 local Prober = __prober
@@ -1458,11 +1442,11 @@ local function log(text, ...)
 	return line
 end
 
-function Detect.log(text, ...)
+function Detect.say(text, ...)
 	return log(text, ...)
 end
 
-function Detect.trackWeapon()
+function Detect.watchGun()
 	local profile = MPS.heldInfo()
 	Detect.current = profile
 	if profile then
@@ -1475,9 +1459,9 @@ end
 
 Detect.connections = {}
 
-function Detect.weaponEquipHook(callback)
+function Detect.onEquip(callback)
 	local last = MPS.heldLabel()
-	local connection = RunService.Heartbeat:Connect(function()
+	local conn = RunService.Heartbeat:Connect(function()
 		local name = MPS.heldLabel()
 		if name ~= last then
 			last = name
@@ -1489,11 +1473,11 @@ function Detect.weaponEquipHook(callback)
 			end
 		end
 	end)
-	Detect.connections[#Detect.connections + 1] = connection
-	return connection
+	Detect.connections[#Detect.connections + 1] = conn
+	return conn
 end
 
-function Detect.waitForWeapon(timeout)
+function Detect.awaitGun(timeout)
 	local deadline = os.clock() + (timeout or 15)
 	while os.clock() < deadline do
 		local profile = MPS.heldInfo()
@@ -1508,7 +1492,7 @@ end
 
 function Detect.find(options)
 	options = options or {}
-	Scanner.attach()
+	Scanner.start()
 	Scanner.scan()
 	local profile = MPS.heldInfo()
 	Detect.current = profile
@@ -1522,35 +1506,35 @@ function Detect.find(options)
 	while os.clock() - stamp < seconds do
 		RunService.Heartbeat:Wait()
 	end
-	local entry = Scanner.best()
+	local entry = Scanner.top()
 	if entry and entry.score >= 90 then
-		local description = Scanner.describe(entry)
-		Detect.found = description
-		Detect.attachWeapon(description)
+		local description = Scanner.info(entry)
+		Detect.hit = description
+		Detect.bindGun(description)
 		log("passive match: %s", description.path)
 		return description
 	end
 	local spoofed = Prober.spoof(entry, options.spoofTime or 0.4)
 	if spoofed then
-		Detect.found = spoofed
-		Detect.attachWeapon(spoofed)
+		Detect.hit = spoofed
+		Detect.bindGun(spoofed)
 		log("confirmed by spoof: %s", spoofed.path)
 		return spoofed
 	end
-	local results = Prober.sweep(options.sweepTime, options.sweepLimit)
+	local results = Prober.walk(options.sweepTime, options.sweepLimit)
 	for _, description in ipairs(results) do
 		if description.score >= 90 then
-			Detect.found = description
-			Detect.attachWeapon(description)
+			Detect.hit = description
+			Detect.bindGun(description)
 			log("confirmed by probe: %s", description.path)
 			return description
 		end
 	end
-	log("not found, candidates=%d", #Scanner.ranked())
+	log("not hit, candidates=%d", #Scanner.list())
 	return nil
 end
 
-function Detect.attachWeapon(description)
+function Detect.bindGun(description)
 	if not description then
 		return nil
 	end
@@ -1559,56 +1543,56 @@ function Detect.attachWeapon(description)
 	return description
 end
 
-function Detect.send(position)
+function Detect.fire(position)
 	if position == nil then
-		position = MPS.mousePosition()
+		position = MPS.cursor()
 	end
 	if not position then
 		return false
 	end
-	local target = Detect.found and Detect.found.entry
+	local target = Detect.hit and Detect.hit.entry
 	if not target then
-		target = Scanner.best()
+		target = Scanner.top()
 	end
 	if not target then
 		return false
 	end
-	local args
+	local a
 	if target.template then
-		args = { n = target.template.n }
+		a = { n = target.template.n }
 		for i = 1, target.template.n do
 			local item = target.template.items[i]
 			if item.kind == "Vector3" then
-				args[i] = position
+				a[i] = position
 			elseif i == 1 and target.key then
-				args[i] = target.key
+				a[i] = target.key
 			else
-				args[i] = item.value
+				a[i] = item.value
 			end
 		end
 	elseif target.key then
-		args = { n = 2, target.key, position }
+		a = { n = 2, target.key, position }
 	else
-		args = { n = 1, position }
+		a = { n = 1, position }
 	end
 	local method = target.method
 	local ok
 	if method == "InvokeServer" then
 		ok = pcall(function()
-			target.remote:InvokeServer(table.unpack(args, 1, args.n))
+			target.remote:InvokeServer(table.unpack(a, 1, a.n))
 		end)
 	else
 		ok = pcall(function()
-			target.remote:FireServer(table.unpack(args, 1, args.n))
+			target.remote:FireServer(table.unpack(a, 1, a.n))
 		end)
 	end
 	return ok
 end
 
 function Detect.unplug()
-	for _, connection in ipairs(Detect.connections) do
+	for _, conn in ipairs(Detect.connections) do
 		pcall(function()
-			connection:Disconnect()
+			conn:Disconnect()
 		end)
 	end
 	Detect.connections = {}
@@ -1616,14 +1600,14 @@ function Detect.unplug()
 end
 
 function Detect.dump()
-	if not Detect.found then
+	if not Detect.hit then
 		return nil
 	end
-	return Store.exportChannel(Detect.found)
+	return Store.dumpChannel(Detect.hit)
 end
 
 function Detect.summary()
-	local description = Detect.found or Scanner.describe(Scanner.best())
+	local description = Detect.hit or Scanner.info(Scanner.top())
 	if not description then
 		return "no channel"
 	end
@@ -1642,6 +1626,7 @@ end
 
 -- chunk: init
 __chunks["init"] = function()
+--!nolint
 local MPS = __MPS
 local _s = __MPS
 local _w = __MPS
@@ -1660,12 +1645,12 @@ MPS.ready = false
 function MPS.start(options)
 	options = options or {}
 	if options.hook ~= false then
-		Scanner.attach()
+		Scanner.start()
 	end
 	Scanner.scan()
 	Detect.verbose = options.verbose == true
 	if options.weaponHook == true then
-		Detect.weaponEquipHook(options.onWeaponChanged)
+		Detect.onEquip(options.onWeaponChanged)
 	end
 	if options.hunt then
 		Detect.find(options)
@@ -1677,28 +1662,28 @@ end
 function MPS.stop(options)
 	options = options or {}
 	Detect.unplug()
-	MPS.stopHeldWatch()
-	Prober.uninstall(options.hard)
+	MPS.unwatchHeld()
+	Prober.teardown(options.hard)
 	if options.hard then
-		Scanner.restore()
+		Scanner.unhook()
 	else
-		Scanner.detach()
+		Scanner.mute()
 	end
-	Scanner.clear()
+	Scanner.wipe()
 	MPS.ready = false
 	return MPS
 end
 
-function MPS.hunt(options)
+function MPS.find(options)
 	return Detect.find(options)
 end
 
 function MPS.channel()
-	return Detect.found or Scanner.describe(Scanner.best())
+	return Detect.hit or Scanner.info(Scanner.top())
 end
 
-function MPS.active()
-	return Scanner.attached()
+function MPS.running()
+	return Scanner.hooked()
 end
 
 return MPS

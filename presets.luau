@@ -7,7 +7,7 @@ local presets = {
 		method = "FireServer",
 		key = "UpdateMousePos",
 		vectorArg = 2,
-		signature = { "string", "Vector3" },
+		shape = { "string", "Vector3" },
 	},
 	{
 		game = "ders",
@@ -15,7 +15,7 @@ local presets = {
 		method = "FireServer",
 		key = "D3RHooDMSOUEPoS233^+",
 		vectorArg = 2,
-		signature = { "string", "Vector3" },
+		shape = { "string", "Vector3" },
 	},
 	{
 		game = "des",
@@ -23,7 +23,7 @@ local presets = {
 		method = "FireServer",
 		key = "Y31HooDMSOUEPoS233^+",
 		vectorArg = 2,
-		signature = { "string", "Vector3" },
+		shape = { "string", "Vector3" },
 	},
 	{
 		game = "zhd",
@@ -31,7 +31,7 @@ local presets = {
 		method = "FireServer",
 		key = "Z33H00DM2U4SEP0S^2",
 		vectorArg = 2,
-		signature = { "string", "Vector3" },
+		shape = { "string", "Vector3" },
 	},
 	{
 		game = "zea",
@@ -39,7 +39,7 @@ local presets = {
 		method = "FireServer",
 		key = "Z3eHooDMSOUEPoS233^+",
 		vectorArg = 2,
-		signature = { "string", "Vector3" },
+		shape = { "string", "Vector3" },
 	},
 	{
 		game = "glitch",
@@ -47,7 +47,7 @@ local presets = {
 		method = "FireServer",
 		key = nil,
 		vectorArg = 1,
-		signature = { "Vector3" },
+		shape = { "Vector3" },
 	},
 	{
 		game = "dah",
@@ -55,7 +55,7 @@ local presets = {
 		method = "FireServer",
 		key = "UpdateMousePos",
 		vectorArg = 2,
-		signature = { "string", "Vector3" },
+		shape = { "string", "Vector3" },
 	},
 }
 
@@ -83,7 +83,7 @@ function MPS.applyPreset(preset)
 	if type(preset) ~= "table" then
 		return nil
 	end
-	local remote = MPS.findRemote(preset.path)
+	local remote = MPS.remoteBy(preset.path)
 	if not remote then
 		return nil
 	end
@@ -94,7 +94,7 @@ function MPS.applyPreset(preset)
 		key = preset.key,
 		keyOverride = true,
 		vectorIndex = preset.vectorArg,
-		signature = preset.signature,
+		shape = preset.shape,
 		level = "PRESET",
 		score = 100,
 		game = preset.game,

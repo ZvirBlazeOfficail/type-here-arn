@@ -1,3 +1,4 @@
+--!nonstrict
 local MPS = require(script.Parent.MPS)
 local Scanner = require(script.Parent.scanner)
 local Prober = require(script.Parent.prober)
@@ -23,11 +24,11 @@ local function log(text, ...)
 	return line
 end
 
-function Detect.log(text, ...)
+function Detect.say(text, ...)
 	return log(text, ...)
 end
 
-function Detect.trackWeapon()
+function Detect.watchGun()
 	local profile = MPS.heldInfo()
 	Detect.current = profile
 	if profile then
@@ -40,9 +41,9 @@ end
 
 Detect.connections = {}
 
-function Detect.weaponEquipHook(callback)
+function Detect.onEquip(callback)
 	local last = MPS.heldLabel()
-	local connection = RunService.Heartbeat:Connect(function()
+	local conn = RunService.Heartbeat:Connect(function()
 		local name = MPS.heldLabel()
 		if name ~= last then
 			last = name
@@ -54,11 +55,11 @@ function Detect.weaponEquipHook(callback)
 			end
 		end
 	end)
-	Detect.connections[#Detect.connections + 1] = connection
-	return connection
+	Detect.connections[#Detect.connections + 1] = conn
+	return conn
 end
 
-function Detect.waitForWeapon(timeout)
+function Detect.awaitGun(timeout)
 	local deadline = os.clock() + (timeout or 15)
 	while os.clock() < deadline do
 		local profile = MPS.heldInfo()
@@ -73,7 +74,7 @@ end
 
 function Detect.find(options)
 	options = options or {}
-	Scanner.attach()
+	Scanner.start()
 	Scanner.scan()
 	local profile = MPS.heldInfo()
 	Detect.current = profile
@@ -87,35 +88,35 @@ function Detect.find(options)
 	while os.clock() - stamp < seconds do
 		RunService.Heartbeat:Wait()
 	end
-	local entry = Scanner.best()
+	local entry = Scanner.top()
 	if entry and entry.score >= 90 then
-		local description = Scanner.describe(entry)
-		Detect.found = description
-		Detect.attachWeapon(description)
+		local description = Scanner.info(entry)
+		Detect.hit = description
+		Detect.bindGun(description)
 		log("passive match: %s", description.path)
 		return description
 	end
 	local spoofed = Prober.spoof(entry, options.spoofTime or 0.4)
 	if spoofed then
-		Detect.found = spoofed
-		Detect.attachWeapon(spoofed)
+		Detect.hit = spoofed
+		Detect.bindGun(spoofed)
 		log("confirmed by spoof: %s", spoofed.path)
 		return spoofed
 	end
-	local results = Prober.sweep(options.sweepTime, options.sweepLimit)
+	local results = Prober.walk(options.sweepTime, options.sweepLimit)
 	for _, description in ipairs(results) do
 		if description.score >= 90 then
-			Detect.found = description
-			Detect.attachWeapon(description)
+			Detect.hit = description
+			Detect.bindGun(description)
 			log("confirmed by probe: %s", description.path)
 			return description
 		end
 	end
-	log("not found, candidates=%d", #Scanner.ranked())
+	log("not hit, candidates=%d", #Scanner.list())
 	return nil
 end
 
-function Detect.attachWeapon(description)
+function Detect.bindGun(description)
 	if not description then
 		return nil
 	end
@@ -124,56 +125,56 @@ function Detect.attachWeapon(description)
 	return description
 end
 
-function Detect.send(position)
+function Detect.fire(position)
 	if position == nil then
-		position = MPS.mousePosition()
+		position = MPS.cursor()
 	end
 	if not position then
 		return false
 	end
-	local target = Detect.found and Detect.found.entry
+	local target = Detect.hit and Detect.hit.entry
 	if not target then
-		target = Scanner.best()
+		target = Scanner.top()
 	end
 	if not target then
 		return false
 	end
-	local args
+	local a
 	if target.template then
-		args = { n = target.template.n }
+		a = { n = target.template.n }
 		for i = 1, target.template.n do
 			local item = target.template.items[i]
 			if item.kind == "Vector3" then
-				args[i] = position
+				a[i] = position
 			elseif i == 1 and target.key then
-				args[i] = target.key
+				a[i] = target.key
 			else
-				args[i] = item.value
+				a[i] = item.value
 			end
 		end
 	elseif target.key then
-		args = { n = 2, target.key, position }
+		a = { n = 2, target.key, position }
 	else
-		args = { n = 1, position }
+		a = { n = 1, position }
 	end
 	local method = target.method
 	local ok
 	if method == "InvokeServer" then
 		ok = pcall(function()
-			target.remote:InvokeServer(table.unpack(args, 1, args.n))
+			target.remote:InvokeServer(table.unpack(a, 1, a.n))
 		end)
 	else
 		ok = pcall(function()
-			target.remote:FireServer(table.unpack(args, 1, args.n))
+			target.remote:FireServer(table.unpack(a, 1, a.n))
 		end)
 	end
 	return ok
 end
 
 function Detect.unplug()
-	for _, connection in ipairs(Detect.connections) do
+	for _, conn in ipairs(Detect.connections) do
 		pcall(function()
-			connection:Disconnect()
+			conn:Disconnect()
 		end)
 	end
 	Detect.connections = {}
@@ -181,14 +182,14 @@ function Detect.unplug()
 end
 
 function Detect.dump()
-	if not Detect.found then
+	if not Detect.hit then
 		return nil
 	end
-	return Store.exportChannel(Detect.found)
+	return Store.dumpChannel(Detect.hit)
 end
 
 function Detect.summary()
-	local description = Detect.found or Scanner.describe(Scanner.best())
+	local description = Detect.hit or Scanner.info(Scanner.top())
 	if not description then
 		return "no channel"
 	end

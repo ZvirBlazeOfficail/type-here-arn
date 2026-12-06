@@ -1,3 +1,4 @@
+--!nolint
 local MPS = require(script.MPS)
 require(script.scoring)
 require(script.weapons)
@@ -16,12 +17,12 @@ MPS.ready = false
 function MPS.start(options)
 	options = options or {}
 	if options.hook ~= false then
-		Scanner.attach()
+		Scanner.start()
 	end
 	Scanner.scan()
 	Detect.verbose = options.verbose == true
 	if options.weaponHook == true then
-		Detect.weaponEquipHook(options.onWeaponChanged)
+		Detect.onEquip(options.onWeaponChanged)
 	end
 	if options.hunt then
 		Detect.find(options)
@@ -33,28 +34,28 @@ end
 function MPS.stop(options)
 	options = options or {}
 	Detect.unplug()
-	MPS.stopHeldWatch()
-	Prober.uninstall(options.hard)
+	MPS.unwatchHeld()
+	Prober.teardown(options.hard)
 	if options.hard then
-		Scanner.restore()
+		Scanner.unhook()
 	else
-		Scanner.detach()
+		Scanner.mute()
 	end
-	Scanner.clear()
+	Scanner.wipe()
 	MPS.ready = false
 	return MPS
 end
 
-function MPS.hunt(options)
+function MPS.find(options)
 	return Detect.find(options)
 end
 
 function MPS.channel()
-	return Detect.found or Scanner.describe(Scanner.best())
+	return Detect.hit or Scanner.info(Scanner.top())
 end
 
-function MPS.active()
-	return Scanner.attached()
+function MPS.running()
+	return Scanner.hooked()
 end
 
 return MPS

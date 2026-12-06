@@ -9,8 +9,8 @@ local byRemote = setmetatable({}, { __mode = "k" })
 local order = {}
 local spy = {
 	enabled = false,
-	original = nil,
-	subscribers = {},
+	prev = nil,
+	listeners = {},
 }
 
 local function note(entry, text)
@@ -25,11 +25,11 @@ local function note(entry, text)
 	entry.notes[#entry.notes + 1] = text
 end
 
-local function recompute(entry)
+local function recount(entry)
 	local keyScore, keyText = 0, nil
 	for _, record in pairs(entry.keys) do
 		local value = record.score or 0
-		if record.hasVector then
+		if record.vecd then
 			value += 10
 		end
 		if value > keyScore then
@@ -90,7 +90,7 @@ local function register(remote, method)
 		remote = remote,
 		name = name,
 		path = MPS.path(remote),
-		method = method or MPS.methodOf(remote),
+		method = method or MPS.method(remote),
 		keys = {},
 		seen = 0,
 		vectorSeen = 0,
@@ -101,8 +101,8 @@ local function register(remote, method)
 		template = nil,
 		rate = 0,
 		times = {},
-		nameScore = MPS.scoreName(name),
-		score = MPS.scoreName(name),
+		nameScore = MPS.nameScore(name),
+		score = MPS.nameScore(name),
 		key = nil,
 		notes = {},
 	}
@@ -112,10 +112,10 @@ local function register(remote, method)
 	return entry
 end
 
-local function snapshot(args, count)
+local function freeze(a, count)
 	local copy = { n = count, items = {} }
 	for i = 1, count do
-		local value = args[i]
+		local value = a[i]
 		local kind = typeof(value)
 		if kind == "Vector3" or kind == "Vector2" or kind == "CFrame" then
 			copy.items[i] = { kind = kind }
@@ -139,20 +139,20 @@ local function distance(a, b)
 	return math.huge
 end
 
-local function callSubscribers(remote, method, args, count)
-	for _, callback in ipairs(spy.subscribers) do
-		pcall(callback, remote, method, args, count)
+local function callSubscribers(remote, method, a, count)
+	for _, callback in ipairs(spy.listeners) do
+		pcall(callback, remote, method, a, count)
 	end
 end
 
-local function onCall(remote, method, args, count)
+local function onCall(remote, method, a, count)
 	if checkcaller and checkcaller() then
 		return
 	end
 	local entry = register(remote, method)
-	if count >= 1 and typeof(args[1]) == "string" then
-		local key = args[1]
-		local score, pattern = MPS.scoreKey(key)
+	if count >= 1 and typeof(a[1]) == "string" then
+		local key = a[1]
+		local score, pattern = MPS.keyScore(key)
 		local record = entry.keys[key]
 		if not record then
 			record = { key = key, score = score, pattern = pattern, seen = 0 }
@@ -166,9 +166,9 @@ local function onCall(remote, method, args, count)
 	if #entry.times > 64 then
 		table.remove(entry.times, 1)
 	end
-	local reference = MPS.mousePosition()
+	local reference = MPS.cursor()
 	for i = 1, count do
-		local value = args[i]
+		local value = a[i]
 		if typeof(value) == "Vector3" then
 			entry.vectorSeen += 1
 			if not entry.vectorIndex then
@@ -182,96 +182,96 @@ local function onCall(remote, method, args, count)
 			end
 		end
 	end
-	local hasVector = entry.vectorSeen > 0
+	local vecd = entry.vectorSeen > 0
 	for _, record in pairs(entry.keys) do
-		record.hasVector = hasVector
+		record.vecd = vecd
 	end
 	if entry.spoofHits > 0 or entry.mouseMatches > 0 then
-		entry.template = snapshot(args, count)
+		entry.template = freeze(a, count)
 	end
-	recompute(entry)
-	callSubscribers(remote, method, args, count)
+	recount(entry)
+	callSubscribers(remote, method, a, count)
 end
 
 scanner.spoofMark = nil
 scanner.spoofed = false
-scanner.subscribers = spy.subscribers
+scanner.listeners = spy.listeners
 
-function scanner.attach()
+function scanner.start()
 	if spy.enabled then
 		return true
 	end
 	local ok = pcall(function()
-		local original
-		original = hookmetamethod(game, "__namecall", function(self, ...)
+		local prev
+		prev = hookmetamethod(game, "__namecall", function(self, ...)
 			if not spy.enabled then
-				return original(self, ...)
+				return prev(self, ...)
 			end
 			local method = getnamecallmethod()
 			if method == "FireServer" or method == "InvokeServer" then
 				if checkcaller and checkcaller() then
-					return original(self, ...)
+					return prev(self, ...)
 				end
-				local args = table.pack(...)
+				local a = table.pack(...)
 				returnValue = nil
 				local hookCallback = scanner.hookCallback
 				if hookCallback and scanner.hookRemote == self then
 					local index = scanner.hookIndex or 1
-					for i = 1, args.n do
-						if typeof(args[i]) == "Vector3" then
+					for i = 1, a.n do
+						if typeof(a[i]) == "Vector3" then
 							index = i
 							break
 						end
 					end
-					local replaced = hookCallback(args[index])
+					local replaced = hookCallback(a[index])
 					if typeof(replaced) == "Vector3" then
-						args[index] = replaced
+						a[index] = replaced
 					end
-					if scanner.hookKey and args.n >= 1 and typeof(args[1]) == "string" then
-						args[1] = scanner.hookKey
+					if scanner.hookKey and a.n >= 1 and typeof(a[1]) == "string" then
+						a[1] = scanner.hookKey
 					end
-					return original(self, table.unpack(args, 1, args.n))
+					return prev(self, table.unpack(a, 1, a.n))
 				end
-				pcall(onCall, self, method, args, args.n)
+				pcall(onCall, self, method, a, a.n)
 			end
-			return original(self, ...)
+			return prev(self, ...)
 		end)
-		spy.original = original
+		spy.prev = prev
 		spy.enabled = true
 	end)
 	return ok and spy.enabled
 end
 
-function scanner.detach()
+function scanner.mute()
 	spy.enabled = false
 	return true
 end
 
-function scanner.restore()
-	scanner.detach()
-	if not spy.original then
+function scanner.unhook()
+	scanner.mute()
+	if not spy.prev then
 		return false
 	end
 	local ok = pcall(function()
-		restorefunction(spy.original)
+		restorefunction(spy.prev)
 	end)
 	if ok then
-		spy.original = nil
+		spy.prev = nil
 	end
 	return ok
 end
 
-function scanner.attached()
+function scanner.hooked()
 	return spy.enabled
 end
 
 function scanner.subscribe(callback)
-	spy.subscribers[#spy.subscribers + 1] = callback
+	spy.listeners[#spy.listeners + 1] = callback
 	return {
 		Disconnect = function()
-			for index, item in ipairs(spy.subscribers) do
+			for index, item in ipairs(spy.listeners) do
 				if item == callback then
-					table.remove(spy.subscribers, index)
+					table.remove(spy.listeners, index)
 					return
 				end
 			end
@@ -280,9 +280,9 @@ function scanner.subscribe(callback)
 end
 
 function scanner.scan()
-	local remotes = MPS.listRemotes()
+	local remotes = MPS.remoteList()
 	for _, remote in ipairs(remotes) do
-		register(remote, MPS.methodOf(remote))
+		register(remote, MPS.method(remote))
 	end
 	return #candidates
 end
@@ -302,13 +302,13 @@ function scanner.get(name)
 end
 
 function scanner.add(remote)
-	if not MPS.isRemote(remote) then
+	if not MPS.remoteLike(remote) then
 		return nil
 	end
-	return register(remote, MPS.methodOf(remote))
+	return register(remote, MPS.method(remote))
 end
 
-function scanner.ranked()
+function scanner.list()
 	local list = {}
 	for _, entry in ipairs(candidates) do
 		list[#list + 1] = entry
@@ -322,16 +322,16 @@ function scanner.ranked()
 	return list
 end
 
-function scanner.best()
-	for _, entry in ipairs(scanner.ranked()) do
+function scanner.top()
+	for _, entry in ipairs(scanner.list()) do
 		if entry.score >= 90 and entry.template then
 			return entry
 		end
 	end
-	return scanner.ranked()[1]
+	return scanner.list()[1]
 end
 
-function scanner.clear()
+function scanner.wipe()
 	for key in pairs(byRemote) do
 		byRemote[key] = nil
 	end
@@ -340,8 +340,8 @@ function scanner.clear()
 	return true
 end
 
-function scanner.describe(entry)
-	entry = entry or scanner.best()
+function scanner.info(entry)
+	entry = entry or scanner.top()
 	if not entry then
 		return nil
 	end
@@ -350,7 +350,7 @@ function scanner.describe(entry)
 		method = entry.method,
 		key = entry.key,
 		vectorArg = entry.vectorIndex,
-		signature = entry.template and MPS.signature(entry.template.items, entry.template.n) or nil,
+		shape = entry.template and MPS.shape(entry.template.items, entry.template.n) or nil,
 		score = entry.score,
 		level = level(entry),
 		rate = entry.rate,
@@ -362,12 +362,12 @@ function scanner.describe(entry)
 	}
 end
 
-function scanner.levelOf(entry)
+function scanner.level(entry)
 	return level(entry)
 end
 
-function scanner.recompute(entry)
-	return recompute(entry)
+function scanner.recount(entry)
+	return recount(entry)
 end
 
 function scanner.note(entry, text)

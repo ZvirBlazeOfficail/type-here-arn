@@ -30,7 +30,7 @@ local function countWords(normalized, words)
 	return count, hits
 end
 
-function MPS.scoreKey(text)
+function MPS.keyScore(text)
 	local normalized = MPS.tokenize(text)
 	if #normalized < 4 then
 		return 0, nil
@@ -55,7 +55,7 @@ function MPS.scoreKey(text)
 	return 0, nil
 end
 
-function MPS.scoreName(text)
+function MPS.nameScore(text)
 	local normalized = MPS.tokenize(text)
 	local aim = countWords(normalized, AIM_WORDS)
 	local pos = countWords(normalized, POS_WORDS)
@@ -71,7 +71,7 @@ function MPS.scoreName(text)
 	return 0
 end
 
-function MPS.isRemote(instance)
+function MPS.remoteLike(instance)
 	if not instance then
 		return false
 	end
@@ -79,17 +79,17 @@ function MPS.isRemote(instance)
 	return className == "RemoteEvent" or className == "RemoteFunction" or className == "UnreliableRemoteEvent"
 end
 
-function MPS.methodOf(instance)
+function MPS.method(instance)
 	if instance and instance.ClassName == "RemoteFunction" then
 		return "InvokeServer"
 	end
 	return "FireServer"
 end
 
-function MPS.signature(args, count)
+function MPS.shape(a, count)
 	local parts = {}
 	for i = 1, count do
-		parts[i] = typeofSafeKind(args[i])
+		parts[i] = typeofSafeKind(a[i])
 	end
 	return parts
 end

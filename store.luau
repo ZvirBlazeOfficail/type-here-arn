@@ -6,7 +6,7 @@ function MPS.storeProfile(profile)
 	if type(profile) ~= "table" then
 		return false
 	end
-	local encoded = MPS.jsonEncode(profile)
+	local encoded = MPS.toJson(profile)
 	if not encoded then
 		return false
 	end
@@ -18,14 +18,14 @@ function MPS.readProfile()
 	if not raw then
 		return nil
 	end
-	local decoded = MPS.jsonDecode(raw)
+	local decoded = MPS.fromJson(raw)
 	if type(decoded) ~= "table" then
 		return nil
 	end
 	return decoded
 end
 
-function MPS.exportChannel(channel)
+function MPS.dumpChannel(channel)
 	if type(channel) ~= "table" or type(channel.path) ~= "string" then
 		return nil
 	end
@@ -34,12 +34,12 @@ function MPS.exportChannel(channel)
 		method = channel.method,
 		key = channel.key,
 		vectorArg = channel.vectorArg,
-		signature = channel.signature,
+		shape = channel.shape,
 		score = channel.score,
 		level = channel.level,
 		weapon = channel.weapon,
 	}
-	local encoded = MPS.jsonEncode(payload)
+	local encoded = MPS.toJson(payload)
 	if not encoded then
 		return nil
 	end

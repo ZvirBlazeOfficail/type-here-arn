@@ -8,7 +8,7 @@ Everything is a module: the host script decides what to do with the result.
 ```lua
 local Utils = loadstring(game:HttpGet("https://raw.githubusercontent.com/USER/REPO/main/mps-utils/init.luau"))()
 Utils.start({ verbose = true })
-print(Utils.detect.report())
+print(Utils.detect.summary())
 ```
 
 `init.luau` loads the sibling modules through `require(script.X)`, so the folder must be
@@ -19,9 +19,9 @@ loaded together (executor folder load, or `loadstring` of a bundle built from th
 | file | what it does |
 |---|---|
 | `MPS.luau` | core: l33t tokenize, path finder, remote lookup, mouse position, stat read, fs/json helpers |
-| `scoring.luau` | key/name scoring, remote classification, call signature |
+| `scoring.luau` | key/name scoring, remote classification, call shape |
 | `weapons.luau` | held tool detection, backpack tools, tool stats, weapon score, ammo/cooldown lookup, held-change signal |
-| `scanner.luau` | `__namecall` spy, candidate registry, template capture, ranking |
+| `scanner.luau` | `__namecall` spy, cand registry, template capture, ranking |
 | `prober.luau` | active `mouse.Hit` spoof, marker sweep, single probe, outgoing hold |
 | `detect.luau` | pipeline: weapon tracking, hunt, send, export, report |
 | `store.luau` | profile json, channel export, clipboard |
@@ -47,7 +47,7 @@ Utils.watchHeld(function(name, profile) print("equipped", name) end)
 
 A tool counts as a weapon when its name matches a weapon word or it exposes
 `Ammo` / `ShootingCooldown` / `Damage`; a plain Tool is still returned by
-`heldTool()` with `score = 0`.
+`held()` with `score = 0`.
 
 ## Hunt
 
@@ -64,9 +64,9 @@ reached the server through that remote.
 ## Send
 
 ```lua
-Utils.detect.send(Vector3.new(0, 0, 0))     -- uses captured template
-Utils.prober.hold(channel.entry, position)  -- rewrite outgoing mouse position instead
-Utils.prober.release()
+Utils.detect.fire(Vector3.new(0, 0, 0))     -- uses captured template
+Utils.prober.pin(channel.entry, position)  -- rewrite outgoing mouse position instead
+Utils.prober.drop()
 ```
 
 ## Bundle
@@ -111,7 +111,7 @@ Utils.stop({ hard = true })       -- снимает хуки через restoref
 
 | пункт | поведение |
 |---|---|
-| порядок хуков | наш хук вызывает сохранённый `original`, поэтому чужие `__namecall`-хуки продолжают работать |
+| порядок хуков | наш хук вызывает сохранённый `prev`, поэтому чужие `__namecall`-хуки продолжают работать |
 | чужие вызовы | `checkcaller()` + `spy.enabled` в начале хука: после `stop()` накладных расходов нет |
 | глобалы | `_G`, `getgenv()`, `shared` не трогаем |
 | сеть | дополнительных пакетов нет, только перехват существующих |
@@ -123,7 +123,7 @@ Utils.stop({ hard = true })       -- снимает хуки через restoref
 
 ```
 A. require: namecall=false index=false active=false
-B. start(): hook=true, found=ReplicatedStorage.MainEvent
+B. start(): hook=true, hit=ReplicatedStorage.MainEvent
 C. stop(hard) без чужих хуков: цепочка чиста, restored=1
 D. чужой хук + start(): канал найден, чужой счётчик растёт
 E. stop(): хук висит, кэш пуст, чужой хук жив
@@ -137,3 +137,20 @@ H. финальный stop(hard): в цепочке только чужой ху
 если после тебя никто не держит ссылку на нашу цепочку — иначе можно обойти чужой хук,
 установленный позже нашего.
 
+## How it was built
+
+Repo was put together in steps, each step is a working copy of the files:
+
+1. core - `MPS.luau`, `scoring.luau`: name folding, path and remote lookup, file copy, json
+2. held weapon - tool detection and stat scan
+3. store - profiles on disk, channel json export
+4. scanner - namecall spy, candidate list, scoring
+5. prober - `mouse.Hit` spoof, marker walk, single shot
+6. pipeline - weapon state, find, fire, dump, summary
+7. cleanup - bracket names, backpack lookup, ammo and cooldown
+8. presets - known channels from `hoods-info`
+9. single file - bundle build so the whole thing is one `loadstring`
+10. lifecycle - `start` / `stop`, no hook on require, `restorefunction` on hard stop
+
+History has no version tags on purpose: the module is consumed by `loadstring`
+from `main`, so the branch is the version.

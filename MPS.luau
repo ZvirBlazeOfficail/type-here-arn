@@ -1,57 +1,40 @@
 local MPS = {}
 
-MPS.version = "1.0.0"
-
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LocalPlayer = Players.LocalPlayer
 
 function MPS.stat(tool, name)
-	if not tool or type(name) ~= "string" then
+	if not tool then
 		return nil
 	end
-	local child
-	local ok, found = pcall(function()
-		return tool:FindFirstChild(name)
-	end)
-	if ok then
-		child = found
-	end
+	local child = tool:FindFirstChild(name)
 	if not child then
 		return nil
 	end
-	local valueOk, value = pcall(function()
+	local ok, value = pcall(function()
 		return child.Value
 	end)
-	if valueOk then
-		return value, child
-	end
-	return nil, child
+	return ok and value or nil, child
 end
 
 function MPS.armed(profile)
-	if not profile then
-		return false
+	if profile and profile.ammo then
+		return profile.ammo > 0
 	end
-	if profile.ammo ~= nil and profile.ammo <= 0 then
-		return false
-	end
-	return true
+	return profile ~= nil
 end
 
+-- cooldown в секундах, если игра отдаёт его числом
 function MPS.holdTime(profile)
-	if not profile or not profile.cooldown then
-		return nil
+	local cd = profile and profile.cooldown
+	if type(cd) == "number" then
+		return cd > 0 and cd or nil
 	end
-	local value = profile.cooldown
-	if type(value) == "number" and value > 0 then
-		return value
-	end
-	return nil
 end
 
-local function typeofSafe(value)
+local function kindOf(value)
 	if typeof then
 		local ok, result = pcall(typeof, value)
 		if ok then
@@ -103,7 +86,7 @@ function MPS.path(instance)
 	return table.concat(parts, ".")
 end
 
-function MPS.findRemote(name)
+function MPS.remoteBy(name)
 	if type(name) ~= "string" or name == "" then
 		return nil
 	end
@@ -136,7 +119,7 @@ function MPS.findRemote(name)
 	return nil
 end
 
-function MPS.listRemotes()
+function MPS.remoteList()
 	local result = {}
 	local stack = { ReplicatedStorage, game:GetService("ReplicatedFirst") }
 	local visited = 0
@@ -164,7 +147,7 @@ function MPS.listRemotes()
 	return result
 end
 
-function MPS.getMouse()
+function MPS.mouseOf()
 	if not LocalPlayer then
 		return nil
 	end
@@ -177,8 +160,8 @@ function MPS.getMouse()
 	return nil
 end
 
-function MPS.mousePosition()
-	local mouse = MPS.getMouse()
+function MPS.cursor()
+	local mouse = MPS.mouseOf()
 	if not mouse then
 		return nil
 	end
@@ -224,7 +207,7 @@ function MPS.copy(text)
 	return ok
 end
 
-function MPS.jsonEncode(value)
+function MPS.toJson(value)
 	local ok, encoded = pcall(function()
 		return game:GetService("HttpService"):JSONEncode(value)
 	end)
@@ -234,7 +217,7 @@ function MPS.jsonEncode(value)
 	return nil
 end
 
-function MPS.jsonDecode(text)
+function MPS.fromJson(text)
 	if type(text) ~= "string" or text == "" then
 		return nil
 	end
