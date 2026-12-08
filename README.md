@@ -154,3 +154,5 @@ Repo was put together in steps, each step is a working copy of the files:
 
 History has no version tags on purpose: the module is consumed by `loadstring`
 from `main`, so the branch is the version.
+
+<!-- webhook test: ordinary push by the repo owner -->
