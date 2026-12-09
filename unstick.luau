@@ -1,20 +1,24 @@
 --!nocheck
--- Снимает то, что мог навесить прошлый запуск. Ставить ничего не ставит.
--- Запускать первым, до теста. Ничего не качает: если бандл уже в памяти, зовёт его stop.
+-- Снятие того, что мог навесить прошлый запуск. Ставить ничего не ставит,
+-- ничего не качает: если бандл ещё жив в памяти, зовёт его собственный stop.
+-- Запускать первым, до любого теста.
 
 print("[fix] начинаю")
 
--- 1. тот же экзекутор хранит бандл в _G: забираем оттуда, если он там есть
-local env = nil
+-- 1. ищем живой модуль: сначала окружение экзекутора, потом _G
+local Utils = nil
 pcall(function()
 	if type(getgenv) == "function" then
-		env = getgenv()
+		local env = getgenv()
+		if type(env) == "table" then
+			Utils = rawget(env, "MPS_UTILS")
+		end
 	end
 end)
-local Utils = env and rawget(env, "MPS_UTILS") or nil
 if Utils == nil then
 	Utils = rawget(_G, "MPS_UTILS")
 end
+
 if Utils and Utils.stop then
 	pcall(function()
 		if Utils.shots then
@@ -30,7 +34,7 @@ end
 
 -- 2. снимаем обёртки __namecall, пока они возвращаются
 local dropped = 0
-pcall(function()
+local pcallOk, pcallErr = pcall(function()
 	local meta = getrawmetatable(game)
 	if not meta or not rawget(meta, "__namecall") then
 		return
@@ -51,6 +55,9 @@ pcall(function()
 		current = nextHook
 	end
 end)
+if not pcallOk then
+	print("[fix] getrawmetatable/restorefunction не сработали:", pcallErr)
+end
 
 -- 3. проверка: обычный клик по ремоуту должен дойти
 local probe, probeInfo = pcall(function()
@@ -78,5 +85,5 @@ end)
 
 print("[fix] снято обёрток:", dropped)
 print("[fix] пробный вызов:", probe, probeInfo)
-print("[fix] патроны тратятся и урон идёт? значит сессия чистая")
+print("[fix] патроны тратятся и урон идёт? сессия чистая, можно тестировать")
 print("[fix] нет? переподключись к серверу: хук жил в этой сессии")
