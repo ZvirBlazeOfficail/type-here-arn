@@ -2336,6 +2336,12 @@ end
 if shared and rawget(shared, "MPS_UTILS") == nil then
 	shared.MPS_UTILS = MPS
 end
+-- в некоторых сборках чанки видят общий _G: кладём и туда, если он не readonly
+pcall(function()
+	if rawget(_G, "MPS_UTILS") == nil then
+		_G.MPS_UTILS = MPS
+	end
+end)
 
 return MPS
 end

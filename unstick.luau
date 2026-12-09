@@ -12,6 +12,9 @@ pcall(function()
 	end
 end)
 local Utils = env and rawget(env, "MPS_UTILS") or nil
+if Utils == nil then
+	Utils = rawget(_G, "MPS_UTILS")
+end
 if Utils and Utils.stop then
 	pcall(function()
 		if Utils.shots then

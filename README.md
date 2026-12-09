@@ -179,6 +179,7 @@ Repo was put together in steps, each step is a working copy of the files:
 9. single file - bundle build so the whole thing is one `loadstring`
 10. lifecycle - `start` / `stop`, no hook on require, `restorefunction` on hard stop
 11. shots - call shape analysis, aim point rewrite, signing function for signed calls
+12. hardening - hook body in pcall, unhook restores the wrapper, unstick for a stuck session
 
 History has no version tags on purpose: the module is consumed by `loadstring`
 from `main`, so the branch is the version.
