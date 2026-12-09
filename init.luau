@@ -6,11 +6,13 @@ require(script.store)
 require(script.presets)
 local Scanner = require(script.scanner)
 local Prober = require(script.prober)
+local Shots = require(script.shots)
 local Detect = require(script.detect)
 
 MPS.scanner = Scanner
 MPS.prober = Prober
 MPS.detect = Detect
+MPS.shots = Shots
 
 MPS.ready = false
 
@@ -35,6 +37,9 @@ function MPS.stop(options)
 	options = options or {}
 	Detect.unplug()
 	MPS.unwatchHeld()
+	Shots.unseal()
+	Shots.unwatchAmmo()
+	Shots.wipe()
 	Prober.teardown(options.hard)
 	if options.hard then
 		Scanner.unhook()

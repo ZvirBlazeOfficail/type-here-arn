@@ -25,6 +25,7 @@ loaded together (executor folder load, or `loadstring` of a bundle built from th
 | `prober.luau` | active `mouse.Hit` spoof, marker sweep, single probe, outgoing hold |
 | `detect.luau` | pipeline: weapon tracking, hunt, send, export, report |
 | `store.luau` | profile json, channel export, clipboard |
+| `shots.luau` | shot call analysis, aim point rewrite, signed calls |
 
 ## Weapon detection
 
@@ -68,6 +69,32 @@ Utils.detect.fire(Vector3.new(0, 0, 0))     -- uses captured template
 Utils.prober.pin(channel.entry, position)  -- rewrite outgoing mouse position instead
 Utils.prober.drop()
 ```
+
+## Shots
+
+Most hoods send the aim point as one field of the shot call. The module reads the call,
+works out which argument carries the point and rewrites only that field:
+
+```lua
+Utils.shots.aim = function() return Vector3.new(0, 0, 0) end
+Utils.shots.start()                 -- first hit shows the shape of the call
+print(Utils.shots.report())
+```
+
+`Utils.shots.report()` gives the call shape and the argument it treats as the aim point
+(`aim[4:list]` means fourth argument, a list of pellets). Nothing is rewritten until
+`aim` returns a vector.
+
+When the call is signed, the client hashes it before sending and a later rewrite is
+rejected by the server. There the point has to be replaced inside the signing function:
+
+```lua
+Utils.shots.aim = function() return point end
+Utils.shots.seal()                  -- hooks the signing function, not the remote
+```
+
+`seal()` finds the signing module by name, wraps its function and leaves the rest of the
+call alone, so range and prediction stay as the game sent them.
 
 ## Bundle
 
@@ -151,6 +178,7 @@ Repo was put together in steps, each step is a working copy of the files:
 8. presets - known channels from `hoods-info`
 9. single file - bundle build so the whole thing is one `loadstring`
 10. lifecycle - `start` / `stop`, no hook on require, `restorefunction` on hard stop
+11. shots - call shape analysis, aim point rewrite, signing function for signed calls
 
 History has no version tags on purpose: the module is consumed by `loadstring`
 from `main`, so the branch is the version.
