@@ -834,6 +834,9 @@ end
 
 -- chunk: scanner
 __chunks["scanner"] = function()
+--!nocheck
+-- обёртка над вызовами remote через __namecall: замечает исходящие вызовы и даёт их поправить
+
 local MPS = __MPS
 
 local RunService = game:GetService("RunService")
@@ -848,6 +851,10 @@ local spy = {
 	prev = nil,
 	listeners = {},
 }
+
+-- то, что вернул hookmetamethod: снимать надо именно это, а не тот, кто вызвал первым
+local hookTarget = nil
+local hookedYet = false
 
 local function note(entry, text)
 	for _, existing in ipairs(entry.notes) do
@@ -1034,45 +1041,62 @@ scanner.spoofed = false
 scanner.listeners = spy.listeners
 
 function scanner.start()
-	if spy.enabled then
+	if hookedYet then
+		spy.enabled = true
 		return true
 	end
 	local ok = pcall(function()
 		local prev
-		prev = hookmetamethod(game, "__namecall", function(self, ...)
-			if not spy.enabled then
-				return prev(self, ...)
-			end
-			local method = getnamecallmethod()
-			if method == "FireServer" or method == "InvokeServer" then
-				if checkcaller and checkcaller() then
-					return prev(self, ...)
+		local function watch(self, ...)
+			-- тело в pcall: упавший хук не должен ронять вызов игры,
+			-- иначе перестают уходить патроны и клики
+			local args = table.pack(...)
+			local patched = false
+			local fine, err = pcall(function()
+				if not spy.enabled then
+					return
 				end
-				local a = table.pack(...)
+				local method = getnamecallmethod()
+				if method ~= "FireServer" and method ~= "InvokeServer" then
+					return
+				end
+				if checkcaller and checkcaller() then
+					return
+				end
 				returnValue = nil
 				local hookCallback = scanner.hookCallback
 				if hookCallback and scanner.hookRemote == self then
+					patched = true
 					local index = scanner.hookIndex or 1
-					for i = 1, a.n do
-						if typeof(a[i]) == "Vector3" then
+					for i = 1, args.n do
+						if typeof(args[i]) == "Vector3" then
 							index = i
 							break
 						end
 					end
-					local replaced = hookCallback(a[index])
+					local replaced = hookCallback(args[index])
 					if typeof(replaced) == "Vector3" then
-						a[index] = replaced
+						args[index] = replaced
 					end
-					if scanner.hookKey and a.n >= 1 and typeof(a[1]) == "string" then
-						a[1] = scanner.hookKey
+					if scanner.hookKey and args.n >= 1 and typeof(args[1]) == "string" then
+						args[1] = scanner.hookKey
 					end
-					return prev(self, table.unpack(a, 1, a.n))
+				else
+					pcall(onCall, self, method, args, args.n)
 				end
-				pcall(onCall, self, method, a, a.n)
+			end)
+			if not fine then
+				scanner.lastError = err
+			end
+			if patched then
+				return prev(self, table.unpack(args, 1, args.n))
 			end
 			return prev(self, ...)
-		end)
+		end
+		hookTarget = hookmetamethod(game, "__namecall", watch)
+		prev = hookTarget
 		spy.prev = prev
+		hookedYet = true
 		spy.enabled = true
 	end)
 	return ok and spy.enabled
@@ -1085,14 +1109,16 @@ end
 
 function scanner.unhook()
 	scanner.mute()
-	if not spy.prev then
+	if not hookTarget then
 		return false
 	end
 	local ok = pcall(function()
-		restorefunction(spy.prev)
+		restorefunction(hookTarget)
 	end)
 	if ok then
+		hookTarget = nil
 		spy.prev = nil
+		hookedYet = false
 	end
 	return ok
 end
