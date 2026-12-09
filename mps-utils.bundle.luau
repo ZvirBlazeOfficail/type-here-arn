@@ -2274,7 +2274,6 @@ function MPS.stop(options)
 	Detect.unplug()
 	MPS.unwatchHeld()
 	Shots.unseal()
-	Shots.unwatchAmmo()
 	Shots.wipe()
 	Prober.teardown(options.hard)
 	if options.hard then
