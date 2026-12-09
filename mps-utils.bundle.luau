@@ -2324,6 +2324,19 @@ function MPS.running()
 	return Scanner.hooked()
 end
 
+
+-- ссылку держим в окружении экзекутора: повторный запуск должен уметь снять прошлые хуки
+local shared = nil
+if type(getgenv) == "function" then
+	local fine, env = pcall(getgenv)
+	if fine and type(env) == "table" then
+		shared = env
+	end
+end
+if shared and rawget(shared, "MPS_UTILS") == nil then
+	shared.MPS_UTILS = MPS
+end
+
 return MPS
 end
 

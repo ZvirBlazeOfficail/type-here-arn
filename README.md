@@ -140,7 +140,7 @@ Utils.stop({ hard = true })       -- снимает хуки через restoref
 |---|---|
 | порядок хуков | наш хук вызывает сохранённый `prev`, поэтому чужие `__namecall`-хуки продолжают работать |
 | чужие вызовы | `checkcaller()` + `spy.enabled` в начале хука: после `stop()` накладных расходов нет |
-| глобалы | `_G`, `getgenv()`, `shared` не трогаем |
+| глобалы | в `getgenv()` пишется одна ссылка `MPS_UTILS`, чтобы повторный запуск мог снять прошлые хуки; `_G` и `shared` не трогаем |
 | сеть | дополнительных пакетов нет, только перехват существующих |
 | соединения | слежение за оружием — опционально (`weaponHook = true`), снимается `stop()` |
 | файлы | только по явному вызову `export()` / `storeProfile()` |
@@ -182,5 +182,3 @@ Repo was put together in steps, each step is a working copy of the files:
 
 History has no version tags on purpose: the module is consumed by `loadstring`
 from `main`, so the branch is the version.
-
-<!-- webhook test: ordinary push by the repo owner -->

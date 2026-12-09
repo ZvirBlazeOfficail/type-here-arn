@@ -1,33 +1,38 @@
 --!nocheck
--- Снятие того, что могло остаться от прошлого запуска.
--- Запускать ПЕРВЫМ, до любого теста. Хуков не ставит, только убирает.
+-- Снимает то, что мог навесить прошлый запуск. Ставить ничего не ставит.
+-- Запускать первым, до теста. Ничего не качает: если бандл уже в памяти, зовёт его stop.
 
-local PAT = "https://raw.githubusercontent.com/ZvirBlazeOfficail/type-here-arn/main/mps-utils.bundle.luau"
+print("[fix] начинаю")
 
-print("[fix] начинаю снятие")
-
--- 1. Если модуль ещё жив в этой сессии, зовём его собственный stop
-local okLoad, Utils = pcall(function()
-	return loadstring(game:HttpGet(PAT))()
+-- 1. тот же экзекутор хранит бандл в _G: забираем оттуда, если он там есть
+local env = nil
+pcall(function()
+	if type(getgenv) == "function" then
+		env = getgenv()
+	end
 end)
-if okLoad and Utils and Utils.stop then
+local Utils = env and rawget(env, "MPS_UTILS") or nil
+if Utils and Utils.stop then
 	pcall(function()
-		Utils.shots.aim = nil
-		Utils.shots.unseal()
+		if Utils.shots then
+			Utils.shots.aim = nil
+			Utils.shots.unseal()
+		end
 		Utils.stop({ hard = true })
 	end)
-	print("[fix] stop(hard) через модуль: ок")
+	print("[fix] stop(hard) через живой модуль: ок")
 else
-	print("[fix] модуль не загрузился, снимаю вручную")
+	print("[fix] живой модуль не найден, снимаю напрямую")
 end
 
--- 2. Снимаем всё, что похоже на наш __namecall, не разбираясь, чьё оно
-local meta = getrawmetatable(game)
-local name = "__namecall"
+-- 2. снимаем обёртки __namecall, пока они возвращаются
 local dropped = 0
-
-if meta and rawget(meta, name) then
-	local current = rawget(meta, name)
+pcall(function()
+	local meta = getrawmetatable(game)
+	if not meta or not rawget(meta, "__namecall") then
+		return
+	end
+	local current = rawget(meta, "__namecall")
 	for _ = 1, 4 do
 		local fine = pcall(function()
 			restorefunction(current)
@@ -36,20 +41,19 @@ if meta and rawget(meta, name) then
 			break
 		end
 		dropped = dropped + 1
-		local nextHook = rawget(meta, name)
+		local nextHook = rawget(meta, "__namecall")
 		if nextHook == current then
 			break
 		end
 		current = nextHook
 	end
-end
+end)
 
--- 3. Проверяем, что вызовы снова проходят: шлём пустой FireServer в любой ремоут
-local probeOk, probeErr = pcall(function()
-	local folder = game:GetService("ReplicatedStorage")
+-- 3. проверка: обычный клик по ремоуту должен дойти
+local probe, probeInfo = pcall(function()
 	local found = nil
-	for _, item in ipairs(folder:GetDescendants()) do
-		if item:IsA("RemoteEvent") then
+	for _, item in ipairs(game:GetDescendants()) do
+		if item:IsA("RemoteEvent") and item:FindFirstAncestorOfClass("Tool") then
 			found = item
 			break
 		end
@@ -62,14 +66,14 @@ local probeOk, probeErr = pcall(function()
 			end
 		end
 	end
-	if found then
-		found:FireServer()
-		return found:GetFullName()
+	if not found then
+		return "ремоут не найден"
 	end
-	return "ремоут не найден"
+	found:FireServer()
+	return found:GetFullName()
 end)
 
 print("[fix] снято обёрток:", dropped)
-print("[fix] пробный вызов:", probeOk, probeErr)
-print("[fix] если патроны снова тратятся и урон идёт - можно тестировать дальше")
-print("[fix] если нет - переподключись к серверу, хук жил в этой сессии")
+print("[fix] пробный вызов:", probe, probeInfo)
+print("[fix] патроны тратятся и урон идёт? значит сессия чистая")
+print("[fix] нет? переподключись к серверу: хук жил в этой сессии")
